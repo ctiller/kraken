@@ -357,6 +357,62 @@ syntax &"vmovd" : x64_vmov_gp_op
 /-- Move quadword between XMM and 64-bit GPR/memory or XMM (zeroing upper bits). -/
 syntax &"vmovq" : x64_vmov_gp_op
 
+/-- VEX 3-operand variable permute mnemonics (`src2, %src1, %dst`). -/
+declare_syntax_cat x64_avx_perm3_op (behavior := both)
+syntax &"vpermd" : x64_avx_perm3_op
+syntax &"vpermps" : x64_avx_perm3_op
+syntax &"vpermilps" : x64_avx_perm3_op
+syntax &"vpermilpd" : x64_avx_perm3_op
+
+/-- VEX immediate permute mnemonics (`$imm, src, %dst`). -/
+declare_syntax_cat x64_avx_perm_imm_op (behavior := both)
+syntax &"vpermq" : x64_avx_perm_imm_op
+syntax &"vpermpd" : x64_avx_perm_imm_op
+syntax &"vpermilps" : x64_avx_perm_imm_op
+syntax &"vpermilpd" : x64_avx_perm_imm_op
+
+/-- VEX 128-bit lane extract mnemonics (`$imm, %src, dst`). -/
+declare_syntax_cat x64_avx_extract128_op (behavior := both)
+syntax &"vextracti128" : x64_avx_extract128_op
+syntax &"vextractf128" : x64_avx_extract128_op
+
+/-- VEX 128-bit lane insert mnemonics (`$imm, src2, %src1, %dst`). -/
+declare_syntax_cat x64_avx_insert128_op (behavior := both)
+syntax &"vinserti128" : x64_avx_insert128_op
+syntax &"vinsertf128" : x64_avx_insert128_op
+
+/-- VEX element broadcast mnemonics (`src, %dst`). -/
+declare_syntax_cat x64_avx_bcast_op (behavior := both)
+syntax &"vpbroadcastb" : x64_avx_bcast_op
+syntax &"vpbroadcastw" : x64_avx_bcast_op
+syntax &"vpbroadcastd" : x64_avx_bcast_op
+syntax &"vpbroadcastq" : x64_avx_bcast_op
+syntax &"vbroadcastss" : x64_avx_bcast_op
+syntax &"vbroadcastsd" : x64_avx_bcast_op
+
+/-- VEX 128-bit memory broadcast mnemonics (`mem, %dst`). -/
+declare_syntax_cat x64_avx_bcast128_op (behavior := both)
+syntax &"vbroadcasti128" : x64_avx_bcast128_op
+syntax &"vbroadcastf128" : x64_avx_bcast128_op
+
+declare_affixes pmov_ext
+  | /-- Packed 8-bit to 16-bit elements. -/  "bw"
+  | /-- Packed 8-bit to 32-bit elements. -/  "bd"
+  | /-- Packed 8-bit to 64-bit elements. -/  "bq"
+  | /-- Packed 16-bit to 32-bit elements. -/ "wd"
+  | /-- Packed 16-bit to 64-bit elements. -/ "wq"
+  | /-- Packed 32-bit to 64-bit elements. -/ "dq"
+
+/-- SSE4.1 widening integer move mnemonics (`pmovzx*`, `pmovsx*`). -/
+declare_syntax_cat x64_sse_pmovx_op (behavior := both)
+syntax_affixed (suffixes := pmov_ext) "pmovzx" : x64_sse_pmovx_op
+syntax_affixed (suffixes := pmov_ext) "pmovsx" : x64_sse_pmovx_op
+
+/-- VEX widening integer move mnemonics (`vpmovzx*`, `vpmovsx*`). -/
+declare_syntax_cat x64_vex_pmovx_op (behavior := both)
+syntax_affixed (suffixes := pmov_ext) "vpmovzx" : x64_vex_pmovx_op
+syntax_affixed (suffixes := pmov_ext) "vpmovsx" : x64_vex_pmovx_op
+
 /-- Shift and rotate mnemonics (1- or 2-operand forms). -/
 declare_syntax_cat x64_shift_op (behavior := both)
 /-- Shift logical left. -/
@@ -442,6 +498,15 @@ syntax withPosition(&"sha256rnds2" ppSpace lineEq x64_avx_reg ", "  x64_avx_oper
 syntax withPosition(&"vpaddd" ppSpace lineEq x64_avx_operand ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
 syntax withPosition(x64_avx_imm_op ppSpace lineEq x64_imm ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
 syntax withPosition(&"vpternlogd" ppSpace lineEq x64_imm ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
+syntax withPosition(x64_avx_perm3_op ppSpace lineEq x64_avx_operand ", " lineEq x64_avx_reg ", " lineEq x64_avx_reg) : x64_instr
+syntax withPosition(x64_avx_perm_imm_op ppSpace lineEq x64_imm ", " lineEq x64_avx_operand ", " lineEq x64_avx_reg) : x64_instr
+syntax withPosition(&"vperm2f128" ppSpace lineEq x64_imm ", " lineEq x64_avx_operand ", " lineEq x64_avx_reg ", " lineEq x64_avx_reg) : x64_instr
+syntax withPosition(x64_avx_extract128_op ppSpace lineEq x64_imm ", " lineEq x64_avx_reg ", " lineEq x64_avx_operand) : x64_instr
+syntax withPosition(x64_avx_insert128_op ppSpace lineEq x64_imm ", " lineEq x64_avx_operand ", " lineEq x64_avx_reg ", " lineEq x64_avx_reg) : x64_instr
+syntax withPosition(x64_avx_bcast_op ppSpace lineEq x64_avx_operand ", " lineEq x64_avx_reg) : x64_instr
+syntax withPosition(x64_avx_bcast128_op ppSpace lineEq x64_mem ", " lineEq x64_avx_reg) : x64_instr
+syntax withPosition(x64_sse_pmovx_op ppSpace lineEq x64_avx_operand ", " lineEq x64_avx_reg) : x64_instr
+syntax withPosition(x64_vex_pmovx_op ppSpace lineEq x64_avx_operand ", " lineEq x64_avx_reg) : x64_instr
 syntax (priority := low) withPosition(x64_vmov_gp_op ppSpace lineEq x64_avx_reg ", " lineEq x64_avx_reg) : x64_instr
 syntax withPosition(x64_vmov_gp_op ppSpace lineEq x64_avx_reg ", " lineEq x64_operand) : x64_instr
 syntax withPosition(x64_vmov_gp_op ppSpace lineEq x64_operand ", " lineEq x64_avx_reg) : x64_instr

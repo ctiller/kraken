@@ -103,6 +103,18 @@ def AvxRegOrMem.toStr {w} (rm : AvxRegOrMem w) (addr_w : Width := .W64) : String
     | .W128 => "XMMWORD PTR " ++ a.toStr addr_w
 instance {w} : ToString (AvxRegOrMem w) where toString rm := rm.toStr
 
+def AvxRegOrMem.toStrNarrow {w} (memWidth : Option Width) (rm : AvxRegOrMem w) (addr_w : Width := .W64) : String :=
+  match rm with
+  | .avx r => ToString.toString r
+  | .mem a =>
+    let ptr := match memWidth with
+      | some .W8  => "BYTE PTR "
+      | some .W16 => "WORD PTR "
+      | some .W32 => "DWORD PTR "
+      | some .W64 => "QWORD PTR "
+      | none      => "XMMWORD PTR "
+    ptr ++ a.toStr addr_w
+
 def Operand.toStr {w} (op : Operand w) (addr_w : Width := .W64) : String := match op with
   | .regOrMem rm => rm.toStr addr_w
   | .imm (.int64 i) => toString i
@@ -222,6 +234,51 @@ def AvxOperation.toStr {w} (op : AvxOperation w) (addr_w : Width := .W64) : Stri
   | .vprord dst src imm => s!"vprord {dst.toStr addr_w}, {src.toStr addr_w}, {imm}"
   | .vpsrld dst src imm => s!"vpsrld {dst.toStr addr_w}, {src.toStr addr_w}, {imm}"
   | .vpternlogd dst b c imm => s!"vpternlogd {dst.toStr addr_w}, {b.toStr addr_w}, {c.toStr addr_w}, {imm}"
+  | .vpermd dst src1 src2 => s!"vpermd {dst}, {src1}, {src2.toStr addr_w}"
+  | .vpermps dst src1 src2 => s!"vpermps {dst}, {src1}, {src2.toStr addr_w}"
+  | .vpermilps dst src1 src2 => s!"vpermilps {dst}, {src1}, {src2.toStr addr_w}"
+  | .vpermilpd dst src1 src2 => s!"vpermilpd {dst}, {src1}, {src2.toStr addr_w}"
+  | .vpermq dst src imm => s!"vpermq {dst}, {src.toStr addr_w}, {imm}"
+  | .vpermpd dst src imm => s!"vpermpd {dst}, {src.toStr addr_w}, {imm}"
+  | .vpermilpsImm dst src imm => s!"vpermilps {dst}, {src.toStr addr_w}, {imm}"
+  | .vpermilpdImm dst src imm => s!"vpermilpd {dst}, {src.toStr addr_w}, {imm}"
+  | .vperm2f128 dst src1 src2 imm => s!"vperm2f128 {dst}, {src1}, {src2.toStr addr_w}, {imm}"
+  | .vextracti128 dst src imm => s!"vextracti128 {dst.toStr addr_w}, {src}, {imm}"
+  | .vextractf128 dst src imm => s!"vextractf128 {dst.toStr addr_w}, {src}, {imm}"
+  | .vinserti128 dst src1 src2 imm => s!"vinserti128 {dst}, {src1}, {src2.toStr addr_w}, {imm}"
+  | .vinsertf128 dst src1 src2 imm => s!"vinsertf128 {dst}, {src1}, {src2.toStr addr_w}, {imm}"
+  | .vpbroadcastb dst src => s!"vpbroadcastb {dst}, {src.toStrNarrow (some .W8) addr_w}"
+  | .vpbroadcastw dst src => s!"vpbroadcastw {dst}, {src.toStrNarrow (some .W16) addr_w}"
+  | .vpbroadcastd dst src => s!"vpbroadcastd {dst}, {src.toStrNarrow (some .W32) addr_w}"
+  | .vpbroadcastq dst src => s!"vpbroadcastq {dst}, {src.toStrNarrow (some .W64) addr_w}"
+  | .vbroadcastss dst src => s!"vbroadcastss {dst}, {src.toStrNarrow (some .W32) addr_w}"
+  | .vbroadcastsd dst src => s!"vbroadcastsd {dst}, {src.toStrNarrow (some .W64) addr_w}"
+  | .vbroadcasti128 dst src => s!"vbroadcasti128 {dst}, XMMWORD PTR {src.toStr addr_w}"
+  | .vbroadcastf128 dst src => s!"vbroadcastf128 {dst}, XMMWORD PTR {src.toStr addr_w}"
+  | .pmovzxbw dst src => s!"pmovzxbw {dst}, {src.toStrNarrow (some .W64) addr_w}"
+  | .pmovzxbd dst src => s!"pmovzxbd {dst}, {src.toStrNarrow (some .W32) addr_w}"
+  | .pmovzxbq dst src => s!"pmovzxbq {dst}, {src.toStrNarrow (some .W16) addr_w}"
+  | .pmovzxwd dst src => s!"pmovzxwd {dst}, {src.toStrNarrow (some .W64) addr_w}"
+  | .pmovzxwq dst src => s!"pmovzxwq {dst}, {src.toStrNarrow (some .W32) addr_w}"
+  | .pmovzxdq dst src => s!"pmovzxdq {dst}, {src.toStrNarrow (some .W64) addr_w}"
+  | .pmovsxbw dst src => s!"pmovsxbw {dst}, {src.toStrNarrow (some .W64) addr_w}"
+  | .pmovsxbd dst src => s!"pmovsxbd {dst}, {src.toStrNarrow (some .W32) addr_w}"
+  | .pmovsxbq dst src => s!"pmovsxbq {dst}, {src.toStrNarrow (some .W16) addr_w}"
+  | .pmovsxwd dst src => s!"pmovsxwd {dst}, {src.toStrNarrow (some .W64) addr_w}"
+  | .pmovsxwq dst src => s!"pmovsxwq {dst}, {src.toStrNarrow (some .W32) addr_w}"
+  | .pmovsxdq dst src => s!"pmovsxdq {dst}, {src.toStrNarrow (some .W64) addr_w}"
+  | .vpmovzxbw dst src => s!"vpmovzxbw {dst}, {src.toStrNarrow (if w == .W128 then some .W64 else none) addr_w}"
+  | .vpmovzxbd dst src => s!"vpmovzxbd {dst}, {src.toStrNarrow (if w == .W128 then some .W32 else some .W64) addr_w}"
+  | .vpmovzxbq dst src => s!"vpmovzxbq {dst}, {src.toStrNarrow (if w == .W128 then some .W16 else some .W32) addr_w}"
+  | .vpmovzxwd dst src => s!"vpmovzxwd {dst}, {src.toStrNarrow (if w == .W128 then some .W64 else none) addr_w}"
+  | .vpmovzxwq dst src => s!"vpmovzxwq {dst}, {src.toStrNarrow (if w == .W128 then some .W32 else some .W64) addr_w}"
+  | .vpmovzxdq dst src => s!"vpmovzxdq {dst}, {src.toStrNarrow (if w == .W128 then some .W64 else none) addr_w}"
+  | .vpmovsxbw dst src => s!"vpmovsxbw {dst}, {src.toStrNarrow (if w == .W128 then some .W64 else none) addr_w}"
+  | .vpmovsxbd dst src => s!"vpmovsxbd {dst}, {src.toStrNarrow (if w == .W128 then some .W32 else some .W64) addr_w}"
+  | .vpmovsxbq dst src => s!"vpmovsxbq {dst}, {src.toStrNarrow (if w == .W128 then some .W16 else some .W32) addr_w}"
+  | .vpmovsxwd dst src => s!"vpmovsxwd {dst}, {src.toStrNarrow (if w == .W128 then some .W64 else none) addr_w}"
+  | .vpmovsxwq dst src => s!"vpmovsxwq {dst}, {src.toStrNarrow (if w == .W128 then some .W32 else some .W64) addr_w}"
+  | .vpmovsxdq dst src => s!"vpmovsxdq {dst}, {src.toStrNarrow (if w == .W128 then some .W64 else none) addr_w}"
 instance {w} : ToString (Operation w) where toString op := op.toStr
 
 instance : ToString Instr where

@@ -522,6 +522,19 @@ match o with
   | .avx r => ret (s.zmms.get r) s
   | .mem a => a.interp s.regs p (fun addr => s.loadAvx (addr.zeroExtend _) w ret checkAlign)
 
+/-- Read `memWidth` (1, 2, 4, or 8 bytes) or 16 bytes (`none`) from an `AvxRegOrMem .W128` without
+    alignment checks, zero-extended to 128 bits. -/
+def AvxRegOrMem.interpNarrow [AddressSize] (memWidth : Option Width)
+    (o : AvxRegOrMem .W128) (s : MachineData) (p : Std.Rco Int64)
+    (ret : BitVec 128 → MachineData → Effects) : Effects :=
+  match o with
+  | .avx r => ret (s.zmms.get r) s
+  | .mem a =>
+    match memWidth with
+    | some w => a.interp s.regs p fun addr =>
+        s.load (addr.zeroExtend 64) w fun v s => ret (v.zeroExtend 128) s
+    | none => a.interp s.regs p fun addr => s.loadAvx (addr.zeroExtend 64) .W128 ret
+
 @[kstep]
 def MachineData.setReg (s : MachineData) {w} (r : Reg w) (v : w.type) : MachineData :=
   { s with regs := s.regs.set r v }
@@ -950,6 +963,23 @@ set_option maxHeartbeats 1000000
 def AvxOperation.interp [address_size : AddressSize]
   {w} (i : AvxOperation w) (p : Std.Rco Int64) (s : MachineData)
   (next : MachineData → Effects) : Effects :=
+  let widenLegacy (srcBits dstBits : Nat) (memW : Option Width) (sign : Bool)
+      (dst : AvxReg .W128) (src : AvxRegOrMem .W128) :=
+    src.interpNarrow memW s p fun a s =>
+      let r := BitVec.ofLanes 128 dstBits fun idx =>
+        if sign then (a.lane srcBits idx).signExtend dstBits else (a.lane srcBits idx).zeroExtend dstBits
+      next (s.setAvxLegacyReg dst r)
+  let widenVex (srcBits dstBits : Nat) (mem128 mem256 : Option Width) (sign : Bool)
+      (dst : AvxReg w) (src : AvxRegOrMem .W128) :=
+    let run (memW : Option Width) :=
+      src.interpNarrow memW s p fun a s =>
+        let r := BitVec.ofLanes w.bits dstBits fun idx =>
+          if sign then (a.lane srcBits idx).signExtend dstBits else (a.lane srcBits idx).zeroExtend dstBits
+        next (s.setAvxReg dst r)
+    match w with
+    | .W128 => run mem128
+    | .W256 => run mem256
+    | .W512 => unimplemented "vpmovzx/vpmovsx do not support 512-bit destinations"
 match i with
   | .movups dst src => src.interp s p (fun val s => s.setAvxLegacy dst val p next)
   | .vmovups dst src => src.interp s p (fun val s => s.setAvx dst val p next)
@@ -1037,6 +1067,103 @@ match i with
     dst.interp s p (fun a s =>
     imm.interp p (fun imm =>
       s.setAvx dst (BitVec.ternaryLogic a b c (imm.toBitVec.take 8)) p next))))
+  -- Variable permutes
+  | .vpermd dst src1 src2 | .vpermps dst src1 src2 =>
+    src2.interp s p (fun b s =>
+      let a := s.zmms.get src1
+      let r := BitVec.ofLanes 256 32 fun idx => b.lane 32 ((a.lane 32 idx).toNat % 8)
+      next (s.setAvxReg dst r))
+  | .vpermilps dst src1 src2 =>
+    src2.interp s p (fun b s =>
+      let a := s.zmms.get src1
+      let r := BitVec.ofLanes w.bits 32 fun idx => a.lane 32 (4 * (idx / 4) + (b.lane 32 idx).toNat % 4)
+      next (s.setAvxReg dst r))
+  | .vpermilpd dst src1 src2 =>
+    src2.interp s p (fun b s =>
+      let a := s.zmms.get src1
+      -- Intel SDM: variable VPERMILPD selects using bit 1 of each 64-bit control element.
+      let r := BitVec.ofLanes w.bits 64 fun idx => a.lane 64 (2 * (idx / 2) + ((b.lane 64 idx).getLsbD 1).toNat)
+      next (s.setAvxReg dst r))
+  -- Immediate permutes
+  | .vpermq dst src imm | .vpermpd dst src imm =>
+    src.interp s p (fun a s =>
+    imm.interp p (fun imm =>
+      let imm8 := imm.toBitVec.take 8
+      let r := BitVec.ofLanes 256 64 fun idx => a.lane 64 ((imm8.toNat >>> (2 * idx)) % 4)
+      next (s.setAvxReg dst r)))
+  | .vpermilpsImm dst src imm =>
+    src.interp s p (fun a s =>
+    imm.interp p (fun imm =>
+      next (s.setAvxReg dst (a.shuffleDwords (imm.toBitVec.take 8)))))
+  | .vpermilpdImm dst src imm =>
+    src.interp s p (fun a s =>
+    imm.interp p (fun imm =>
+      let imm8 := imm.toBitVec.take 8
+      let r := BitVec.ofLanes w.bits 64 fun idx => a.lane 64 (2 * (idx / 2) + (imm8.getLsbD idx).toNat)
+      next (s.setAvxReg dst r)))
+  | .vperm2f128 dst src1 src2 imm =>
+    src2.interp s p (fun b s =>
+    imm.interp p (fun imm =>
+      let a := s.zmms.get src1
+      let imm8 := imm.toBitVec.take 8
+      let r := BitVec.ofLanes 256 128 fun idx =>
+        let ctrl := imm8.toNat >>> (idx * 4)
+        if (ctrl >>> 3) &&& 1 == 1 then 0#128
+        else (if (ctrl >>> 1) &&& 1 == 1 then b else a).lane 128 (ctrl &&& 1)
+      next (s.setAvxReg dst r)))
+  -- 128-bit lane extract / insert
+  | .vextracti128 dst src imm | .vextractf128 dst src imm =>
+    imm.interp p (fun imm =>
+      let val := (s.zmms.get src).lane 128 (imm.toBitVec.getLsbD 0).toNat
+      s.setAvx dst val p next)
+  | .vinserti128 dst src1 src2 imm | .vinsertf128 dst src1 src2 imm =>
+    src2.interp s p (fun b s =>
+    imm.interp p (fun imm =>
+      let a := s.zmms.get src1
+      let sel := (imm.toBitVec.getLsbD 0).toNat
+      let r := BitVec.ofLanes 256 128 fun idx => if idx == sel then b else a.lane 128 idx
+      next (s.setAvxReg dst r)))
+  -- Broadcasts
+  | .vpbroadcastb dst src =>
+    src.interpNarrow (some .W8) s p (fun a s => next (s.setAvxReg dst (BitVec.ofLanes w.bits 8 fun _ => a.lane 8 0)))
+  | .vpbroadcastw dst src =>
+    src.interpNarrow (some .W16) s p (fun a s => next (s.setAvxReg dst (BitVec.ofLanes w.bits 16 fun _ => a.lane 16 0)))
+  | .vpbroadcastd dst src | .vbroadcastss dst src =>
+    src.interpNarrow (some .W32) s p (fun a s => next (s.setAvxReg dst (BitVec.ofLanes w.bits 32 fun _ => a.lane 32 0)))
+  | .vpbroadcastq dst src =>
+    src.interpNarrow (some .W64) s p (fun a s => next (s.setAvxReg dst (BitVec.ofLanes w.bits 64 fun _ => a.lane 64 0)))
+  | .vbroadcastsd dst src =>
+    src.interpNarrow (some .W64) s p (fun a s => next (s.setAvxReg dst (BitVec.ofLanes 256 64 fun _ => a.lane 64 0)))
+  | .vbroadcasti128 dst src | .vbroadcastf128 dst src =>
+    src.interp s.regs p (fun addr =>
+    s.loadAvx (addr.zeroExtend 64) .W128 (fun v s =>
+      next (s.setAvxReg dst (BitVec.ofLanes 256 128 fun _ => v))))
+  -- SSE4.1 widening integer moves (Intel SDM Type 5: no 16-byte alignment check on narrow loads)
+  | .pmovzxbw dst src => widenLegacy 8  16 (some .W64) false dst src
+  | .pmovzxbd dst src => widenLegacy 8  32 (some .W32) false dst src
+  | .pmovzxbq dst src => widenLegacy 8  64 (some .W16) false dst src
+  | .pmovzxwd dst src => widenLegacy 16 32 (some .W64) false dst src
+  | .pmovzxwq dst src => widenLegacy 16 64 (some .W32) false dst src
+  | .pmovzxdq dst src => widenLegacy 32 64 (some .W64) false dst src
+  | .pmovsxbw dst src => widenLegacy 8  16 (some .W64) true  dst src
+  | .pmovsxbd dst src => widenLegacy 8  32 (some .W32) true  dst src
+  | .pmovsxbq dst src => widenLegacy 8  64 (some .W16) true  dst src
+  | .pmovsxwd dst src => widenLegacy 16 32 (some .W64) true  dst src
+  | .pmovsxwq dst src => widenLegacy 16 64 (some .W32) true  dst src
+  | .pmovsxdq dst src => widenLegacy 32 64 (some .W64) true  dst src
+  -- VEX widening integer moves
+  | .vpmovzxbw dst src => widenVex 8  16 (some .W64) none        false dst src
+  | .vpmovzxbd dst src => widenVex 8  32 (some .W32) (some .W64) false dst src
+  | .vpmovzxbq dst src => widenVex 8  64 (some .W16) (some .W32) false dst src
+  | .vpmovzxwd dst src => widenVex 16 32 (some .W64) none        false dst src
+  | .vpmovzxwq dst src => widenVex 16 64 (some .W32) (some .W64) false dst src
+  | .vpmovzxdq dst src => widenVex 32 64 (some .W64) none        false dst src
+  | .vpmovsxbw dst src => widenVex 8  16 (some .W64) none        true  dst src
+  | .vpmovsxbd dst src => widenVex 8  32 (some .W32) (some .W64) true  dst src
+  | .vpmovsxbq dst src => widenVex 8  64 (some .W16) (some .W32) true  dst src
+  | .vpmovsxwd dst src => widenVex 16 32 (some .W64) none        true  dst src
+  | .vpmovsxwq dst src => widenVex 16 64 (some .W32) (some .W64) true  dst src
+  | .vpmovsxdq dst src => widenVex 32 64 (some .W64) none        true  dst src
 
 @[kstep]
 def Instr.interp

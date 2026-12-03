@@ -1018,4 +1018,251 @@ info: ⸨prog|
 
 end sse_and_vex
 
+section simd_perm_bcast_lanes
+
+run_meta do
+  assert! ← [
+    ⸨prog|
+vpermd %ymm2, %ymm1, %ymm0
+vpermd 3(%rsp), %ymm1, %ymm0
+vpermps %ymm2, %ymm1, %ymm0
+vpermps (%eax), %ymm1, %ymm0
+vpermilps %xmm2, %xmm1, %xmm0
+vpermilps (%rsp), %ymm1, %ymm0
+vpermilpd %xmm2, %xmm1, %xmm0
+vpermilpd (%rsp), %ymm1, %ymm0
+⸩,
+    ⸨prog|
+vpermq $0x1b, %ymm1, %ymm0
+vpermpd $0xe4, (%rsp), %ymm0
+vpermilps $0x1b, %xmm1, %xmm0
+vpermilps $-1, (%rsp), %ymm0
+vpermilpd $0x05, %xmm1, %xmm0
+vpermilpd $0x09, (%rsp), %ymm0
+vperm2f128 $0x31, %ymm2, %ymm1, %ymm0
+vperm2f128 $0x82, (%rsp), %ymm1, %ymm0
+⸩,
+    ⸨prog|
+vextracti128 $1, %ymm1, %xmm0
+vextracti128 $0, %ymm1, 16(%rsp)
+vextractf128 $1, %ymm1, %xmm0
+vextractf128 $0, %ymm1, (%rsp)
+vinserti128 $1, %xmm2, %ymm1, %ymm0
+vinserti128 $0, (%rsp), %ymm1, %ymm0
+vinsertf128 $1, %xmm2, %ymm1, %ymm0
+vinsertf128 $0, (%rsp), %ymm1, %ymm0
+⸩,
+    ⸨prog|
+vpbroadcastb %xmm1, %xmm0
+vpbroadcastb (%rsp), %ymm0
+vpbroadcastw %xmm1, %xmm0
+vpbroadcastw (%rsp), %ymm0
+vpbroadcastd %xmm1, %xmm0
+vpbroadcastd (%rsp), %ymm0
+vpbroadcastq %xmm1, %xmm0
+vpbroadcastq (%rsp), %ymm0
+vbroadcastss %xmm1, %xmm0
+vbroadcastss (%rsp), %ymm0
+vbroadcastsd %xmm1, %ymm0
+vbroadcastsd (%rsp), %ymm0
+vbroadcasti128 (%rsp), %ymm0
+vbroadcastf128 8(%rsp), %ymm0
+⸩,
+    ⸨prog|
+pmovzxbw %xmm1, %xmm0
+pmovzxbd (%rsp), %xmm0
+pmovzxbq %xmm1, %xmm0
+pmovzxwd (%rsp), %xmm0
+pmovzxwq %xmm1, %xmm0
+pmovzxdq (%rsp), %xmm0
+pmovsxbw %xmm1, %xmm0
+pmovsxbd (%rsp), %xmm0
+pmovsxbq %xmm1, %xmm0
+pmovsxwd (%rsp), %xmm0
+pmovsxwq %xmm1, %xmm0
+pmovsxdq (%rsp), %xmm0
+⸩,
+    ⸨prog|
+vpmovzxbw %xmm1, %xmm0
+vpmovzxbw (%rsp), %ymm0
+vpmovzxbd %xmm1, %xmm0
+vpmovzxbd (%rsp), %ymm0
+vpmovzxbq %xmm1, %xmm0
+vpmovzxbq (%rsp), %ymm0
+vpmovzxwd %xmm1, %xmm0
+vpmovzxwd (%rsp), %ymm0
+vpmovzxwq %xmm1, %xmm0
+vpmovzxwq (%rsp), %ymm0
+vpmovzxdq %xmm1, %xmm0
+vpmovzxdq (%rsp), %ymm0
+vpmovsxbw %xmm1, %xmm0
+vpmovsxbw (%rsp), %ymm0
+vpmovsxbd %xmm1, %xmm0
+vpmovsxbd (%rsp), %ymm0
+vpmovsxbq %xmm1, %xmm0
+vpmovsxbq (%rsp), %ymm0
+vpmovsxwd %xmm1, %xmm0
+vpmovsxwd (%rsp), %ymm0
+vpmovsxwq %xmm1, %xmm0
+vpmovsxwq (%rsp), %ymm0
+vpmovsxdq %xmm1, %xmm0
+vpmovsxdq (%rsp), %ymm0
+⸩
+  ].allM agreesWithCombinatorParser
+
+/--
+info: ⸨prog|
+  vpermd %ymm2, %ymm1, %ymm0
+  vpermps (%rsp), %ymm1, %ymm0
+  vpermilps %xmm2, %xmm1, %xmm0
+  vpermilpd (%rsp), %ymm1, %ymm0
+  vpermq $27, %ymm1, %ymm0
+  vpermpd $228, (%rsp), %ymm0
+  vpermilps $27, %xmm1, %xmm0
+  vpermilpd $9, %ymm1, %ymm0
+  vperm2f128 $49, %ymm2, %ymm1, %ymm0
+  vextracti128 $1, %ymm1, %xmm0
+  vextractf128 $0, %ymm1, 16(%rsp)
+  vinserti128 $1, %xmm2, %ymm1, %ymm0
+  vinsertf128 $0, (%rsp), %ymm1, %ymm0
+  vpbroadcastb %xmm1, %ymm0
+  vpbroadcastw (%rsp), %xmm0
+  vpbroadcastd %xmm1, %ymm0
+  vpbroadcastq (%rsp), %ymm0
+  vbroadcastss %xmm1, %xmm0
+  vbroadcastsd (%rsp), %ymm0
+  vbroadcasti128 (%rsp), %ymm0
+  vbroadcastf128 8(%rsp), %ymm0
+  pmovzxbw %xmm1, %xmm0
+  pmovzxbd (%rsp), %xmm0
+  pmovzxbq %xmm1, %xmm0
+  pmovzxwd (%rsp), %xmm0
+  pmovzxwq %xmm1, %xmm0
+  pmovzxdq (%rsp), %xmm0
+  pmovsxbw %xmm1, %xmm0
+  pmovsxbd (%rsp), %xmm0
+  pmovsxbq %xmm1, %xmm0
+  pmovsxwd (%rsp), %xmm0
+  pmovsxwq %xmm1, %xmm0
+  pmovsxdq (%rsp), %xmm0
+  vpmovzxbw %xmm1, %ymm0
+  vpmovzxbd (%rsp), %xmm0
+  vpmovzxbq %xmm1, %ymm0
+  vpmovzxwd (%rsp), %xmm0
+  vpmovzxwq %xmm1, %ymm0
+  vpmovzxdq (%rsp), %xmm0
+  vpmovsxbw %xmm1, %ymm0
+  vpmovsxbd (%rsp), %xmm0
+  vpmovsxbq %xmm1, %ymm0
+  vpmovsxwd (%rsp), %xmm0
+  vpmovsxwq %xmm1, %ymm0
+  vpmovsxdq (%rsp), %xmm0⸩ : List _root_.Directive
+-/
+#guard_msgs in
+#check ⸨prog|
+  vpermd %ymm2, %ymm1, %ymm0
+  vpermps (%rsp), %ymm1, %ymm0
+  vpermilps %xmm2, %xmm1, %xmm0
+  vpermilpd (%rsp), %ymm1, %ymm0
+  vpermq $0x1b, %ymm1, %ymm0
+  vpermpd $0xe4, (%rsp), %ymm0
+  vpermilps $0x1b, %xmm1, %xmm0
+  vpermilpd $0x09, %ymm1, %ymm0
+  vperm2f128 $0x31, %ymm2, %ymm1, %ymm0
+  vextracti128 $1, %ymm1, %xmm0
+  vextractf128 $0, %ymm1, 16(%rsp)
+  vinserti128 $1, %xmm2, %ymm1, %ymm0
+  vinsertf128 $0, (%rsp), %ymm1, %ymm0
+  vpbroadcastb %xmm1, %ymm0
+  vpbroadcastw (%rsp), %xmm0
+  vpbroadcastd %xmm1, %ymm0
+  vpbroadcastq (%rsp), %ymm0
+  vbroadcastss %xmm1, %xmm0
+  vbroadcastsd (%rsp), %ymm0
+  vbroadcasti128 (%rsp), %ymm0
+  vbroadcastf128 8(%rsp), %ymm0
+  pmovzxbw %xmm1, %xmm0
+  pmovzxbd (%rsp), %xmm0
+  pmovzxbq %xmm1, %xmm0
+  pmovzxwd (%rsp), %xmm0
+  pmovzxwq %xmm1, %xmm0
+  pmovzxdq (%rsp), %xmm0
+  pmovsxbw %xmm1, %xmm0
+  pmovsxbd (%rsp), %xmm0
+  pmovsxbq %xmm1, %xmm0
+  pmovsxwd (%rsp), %xmm0
+  pmovsxwq %xmm1, %xmm0
+  pmovsxdq (%rsp), %xmm0
+  vpmovzxbw %xmm1, %ymm0
+  vpmovzxbd (%rsp), %xmm0
+  vpmovzxbq %xmm1, %ymm0
+  vpmovzxwd (%rsp), %xmm0
+  vpmovzxwq %xmm1, %ymm0
+  vpmovzxdq (%rsp), %xmm0
+  vpmovsxbw %xmm1, %ymm0
+  vpmovsxbd (%rsp), %xmm0
+  vpmovsxbq %xmm1, %ymm0
+  vpmovsxwd (%rsp), %xmm0
+  vpmovsxwq %xmm1, %ymm0
+  vpmovsxdq (%rsp), %xmm0
+⸩
+
+/-- error: type error: w256 != w128 -/
+#guard_msgs in
+#check ⸨prog| vpermd %xmm2, %xmm1, %xmm0 ⸩
+
+/-- error: type error: w128 != w256 -/
+#guard_msgs in
+#check ⸨prog| pmovzxbw %xmm1, %ymm0 ⸩
+
+/-- error: type error: w128 != w256 -/
+#guard_msgs in
+#check ⸨prog| vpmovzxbw %ymm1, %ymm0 ⸩
+
+/-- error: type error: w128 != w256 -/
+#guard_msgs in
+#check ⸨prog| vinserti128 $0, %ymm2, %ymm1, %ymm0 ⸩
+
+/-- error: type error: w256 != w128 -/
+#guard_msgs in
+#check ⸨prog| vextracti128 $0, %xmm1, %xmm0 ⸩
+
+/-- error: type error: w256 != w128 -/
+#guard_msgs in
+#check ⸨prog| vbroadcastsd %xmm1, %xmm0 ⸩
+
+/-- error: type error: w256 != w128 -/
+#guard_msgs in
+#check ⸨prog| vbroadcastsd (%rsp), %xmm0 ⸩
+
+/-- error: vpmovzx/vpmovsx do not support 512-bit destinations -/
+#guard_msgs in
+#check ⸨prog| vpmovzxbw %xmm1, %zmm0 ⸩
+
+/-- error: vpmovzx/vpmovsx do not support 512-bit destinations -/
+#guard_msgs in
+#check ⸨prog| vpmovzxbw (%rsp), %zmm0 ⸩
+
+variable {aw : AvxWidth} (v : AvxReg .W256) (vw : AvxReg aw) (av : AvxRegOrMem .W128) in
+/--
+info: ⸨prog|
+  vpbroadcastb ❰av❱, %❰v❱
+  vpermilps ❰av❱, %xmm1, %xmm0
+  vpmovzxbw ❰av❱, %❰vw❱⸩ : List _root_.Directive
+-/
+#guard_msgs in
+#check ⸨prog|
+  vpbroadcastb ❰av❱, %❰v❱
+  vpermilps ❰av❱, %xmm1, %xmm0
+  vpmovzxbw ❰av❱, %❰vw❱
+⸩
+
+/--
+info: avx Width.W64 AvxWidth.W512 (AvxOperation.vpmovzxbw (⸨reg| %zmm0 ⸩) ↑(⸨reg| %xmm1 ⸩)) : Instr
+-/
+#guard_msgs in
+#check (Instr.avx .W64 .W512 (.vpmovzxbw (.zmm .mm0) (.avx (.xmm .mm1))) : Instr)
+
+end simd_perm_bcast_lanes
+
 end Tests

@@ -801,6 +801,55 @@ private def delabVmovGpOp (nExpr : Expr) : DelabM (TSyntax `x64_vmov_gp_op) := d
   | some .W64 => `(x64_vmov_gp_op| vmovq)
   | _         => failure
 
+private def delabAvxPerm3Op (op : TSyntax `x64_avx_perm3_op) (aw : Width) : X64DelabM (TSyntax `x64_instr) := do
+  let dst ← withNaryArg 1 delabAvxReg
+  let src1 ← withNaryArg 2 delabAvxReg
+  let src2 ← withNaryArg 3 (delabAvxRegOrMem aw)
+  `(x64_instr| $op:x64_avx_perm3_op $src2:x64_avx_operand, $src1:x64_avx_reg, $dst:x64_avx_reg)
+
+private def delabAvxPermImmOp (op : TSyntax `x64_avx_perm_imm_op) (aw : Width) : X64DelabM (TSyntax `x64_instr) := do
+  let dst ← withNaryArg 1 delabAvxReg
+  let src ← withNaryArg 2 (delabAvxRegOrMem aw)
+  let imm := mkImm (← withNaryArg 3 delabConstExpr)
+  `(x64_instr| $op:x64_avx_perm_imm_op $imm:x64_imm, $src:x64_avx_operand, $dst:x64_avx_reg)
+
+private def delabAvxExtract128Op (op : TSyntax `x64_avx_extract128_op) (aw : Width) : X64DelabM (TSyntax `x64_instr) := do
+  let dst ← withNaryArg 1 (delabAvxRegOrMem aw)
+  let src ← withNaryArg 2 delabAvxReg
+  let imm := mkImm (← withNaryArg 3 delabConstExpr)
+  `(x64_instr| $op:x64_avx_extract128_op $imm:x64_imm, $src:x64_avx_reg, $dst:x64_avx_operand)
+
+private def delabAvxInsert128Op (op : TSyntax `x64_avx_insert128_op) (aw : Width) : X64DelabM (TSyntax `x64_instr) := do
+  let dst ← withNaryArg 1 delabAvxReg
+  let src1 ← withNaryArg 2 delabAvxReg
+  let src2 ← withNaryArg 3 (delabAvxRegOrMem aw)
+  let imm := mkImm (← withNaryArg 4 delabConstExpr)
+  `(x64_instr| $op:x64_avx_insert128_op $imm:x64_imm, $src2:x64_avx_operand, $src1:x64_avx_reg, $dst:x64_avx_reg)
+
+private def delabAvxBcastOp (op : TSyntax `x64_avx_bcast_op) (aw : Width) : X64DelabM (TSyntax `x64_instr) := do
+  let dst ← withNaryArg 1 delabAvxReg
+  let src ← withNaryArg 2 (delabAvxRegOrMem aw)
+  `(x64_instr| $op:x64_avx_bcast_op $src:x64_avx_operand, $dst:x64_avx_reg)
+
+private def delabAvxBcast128Op (op : TSyntax `x64_avx_bcast128_op) (aw : Width) : X64DelabM (TSyntax `x64_instr) := do
+  let dst ← withNaryArg 1 delabAvxReg
+  let src ← withNaryArg 2 (delabMem aw)
+  `(x64_instr| $op:x64_avx_bcast128_op $src:x64_mem, $dst:x64_avx_reg)
+
+private def delabSsePmovxOp (stem sfx : String) (aw : Width) (w? : Option AvxWidth) : X64DelabM (TSyntax `x64_instr) := do
+  unless w? == some .W128 do failure
+  let op := mkSuffixed `x64_sse_pmovx_op stem sfx
+  let dst ← withNaryArg 1 delabAvxReg
+  let src ← withNaryArg 2 (delabAvxRegOrMem aw)
+  `(x64_instr| $op:x64_sse_pmovx_op $src:x64_avx_operand, $dst:x64_avx_reg)
+
+private def delabVexPmovxOp (stem sfx : String) (aw : Width) (w? : Option AvxWidth) : X64DelabM (TSyntax `x64_instr) := do
+  if w? == some .W512 then failure
+  let op := mkSuffixed `x64_vex_pmovx_op stem sfx
+  let dst ← withNaryArg 1 delabAvxReg
+  let src ← withNaryArg 2 (delabAvxRegOrMem aw)
+  `(x64_instr| $op:x64_vex_pmovx_op $src:x64_avx_operand, $dst:x64_avx_reg)
+
 /-- Delaborate an `AvxOperation w` inside `Instr.avx aw w op` into an `x64_instr`. -/
 private def delabAvxOperation (aw : Width) (w? : Option AvxWidth) : X64DelabM (TSyntax `x64_instr) := do
   match_expr ← getExpr with
@@ -863,6 +912,85 @@ private def delabAvxOperation (aw : Width) (w? : Option AvxWidth) : X64DelabM (T
   | AvxOperation.vzeroupper _ =>
     unless w? == some .W128 do failure
     `(x64_instr| vzeroupper)
+  -- Variable permutes
+  | AvxOperation.vpermd _ _ _ _ =>
+    unless w? == some .W256 do failure
+    delabAvxPerm3Op (← `(x64_avx_perm3_op| vpermd)) aw
+  | AvxOperation.vpermps _ _ _ _ =>
+    unless w? == some .W256 do failure
+    delabAvxPerm3Op (← `(x64_avx_perm3_op| vpermps)) aw
+  | AvxOperation.vpermilps _ _ _ _ => delabAvxPerm3Op (← `(x64_avx_perm3_op| vpermilps)) aw
+  | AvxOperation.vpermilpd _ _ _ _ => delabAvxPerm3Op (← `(x64_avx_perm3_op| vpermilpd)) aw
+  -- Immediate permutes
+  | AvxOperation.vpermq _ _ _ _ =>
+    unless w? == some .W256 do failure
+    delabAvxPermImmOp (← `(x64_avx_perm_imm_op| vpermq)) aw
+  | AvxOperation.vpermpd _ _ _ _ =>
+    unless w? == some .W256 do failure
+    delabAvxPermImmOp (← `(x64_avx_perm_imm_op| vpermpd)) aw
+  | AvxOperation.vpermilpsImm _ _ _ _ => delabAvxPermImmOp (← `(x64_avx_perm_imm_op| vpermilps)) aw
+  | AvxOperation.vpermilpdImm _ _ _ _ => delabAvxPermImmOp (← `(x64_avx_perm_imm_op| vpermilpd)) aw
+  | AvxOperation.vperm2f128 _ _ _ _ _ =>
+    unless w? == some .W256 do failure
+    let dst ← withNaryArg 1 delabAvxReg
+    let src1 ← withNaryArg 2 delabAvxReg
+    let src2 ← withNaryArg 3 (delabAvxRegOrMem aw)
+    let imm := mkImm (← withNaryArg 4 delabConstExpr)
+    `(x64_instr| vperm2f128 $imm:x64_imm, $src2:x64_avx_operand, $src1:x64_avx_reg, $dst:x64_avx_reg)
+  -- 128-bit lane extract / insert
+  | AvxOperation.vextracti128 _ _ _ _ =>
+    unless w? == some .W256 do failure
+    delabAvxExtract128Op (← `(x64_avx_extract128_op| vextracti128)) aw
+  | AvxOperation.vextractf128 _ _ _ _ =>
+    unless w? == some .W256 do failure
+    delabAvxExtract128Op (← `(x64_avx_extract128_op| vextractf128)) aw
+  | AvxOperation.vinserti128 _ _ _ _ _ =>
+    unless w? == some .W256 do failure
+    delabAvxInsert128Op (← `(x64_avx_insert128_op| vinserti128)) aw
+  | AvxOperation.vinsertf128 _ _ _ _ _ =>
+    unless w? == some .W256 do failure
+    delabAvxInsert128Op (← `(x64_avx_insert128_op| vinsertf128)) aw
+  -- Broadcasts
+  | AvxOperation.vpbroadcastb _ _ _ => delabAvxBcastOp (← `(x64_avx_bcast_op| vpbroadcastb)) aw
+  | AvxOperation.vpbroadcastw _ _ _ => delabAvxBcastOp (← `(x64_avx_bcast_op| vpbroadcastw)) aw
+  | AvxOperation.vpbroadcastd _ _ _ => delabAvxBcastOp (← `(x64_avx_bcast_op| vpbroadcastd)) aw
+  | AvxOperation.vpbroadcastq _ _ _ => delabAvxBcastOp (← `(x64_avx_bcast_op| vpbroadcastq)) aw
+  | AvxOperation.vbroadcastss _ _ _ => delabAvxBcastOp (← `(x64_avx_bcast_op| vbroadcastss)) aw
+  | AvxOperation.vbroadcastsd _ _ _ =>
+    unless w? == some .W256 do failure
+    delabAvxBcastOp (← `(x64_avx_bcast_op| vbroadcastsd)) aw
+  | AvxOperation.vbroadcasti128 _ _ _ =>
+    unless w? == some .W256 do failure
+    delabAvxBcast128Op (← `(x64_avx_bcast128_op| vbroadcasti128)) aw
+  | AvxOperation.vbroadcastf128 _ _ _ =>
+    unless w? == some .W256 do failure
+    delabAvxBcast128Op (← `(x64_avx_bcast128_op| vbroadcastf128)) aw
+  -- SSE4.1 widening integer moves
+  | AvxOperation.pmovzxbw _ _ _ => delabSsePmovxOp "pmovzx" "bw" aw w?
+  | AvxOperation.pmovzxbd _ _ _ => delabSsePmovxOp "pmovzx" "bd" aw w?
+  | AvxOperation.pmovzxbq _ _ _ => delabSsePmovxOp "pmovzx" "bq" aw w?
+  | AvxOperation.pmovzxwd _ _ _ => delabSsePmovxOp "pmovzx" "wd" aw w?
+  | AvxOperation.pmovzxwq _ _ _ => delabSsePmovxOp "pmovzx" "wq" aw w?
+  | AvxOperation.pmovzxdq _ _ _ => delabSsePmovxOp "pmovzx" "dq" aw w?
+  | AvxOperation.pmovsxbw _ _ _ => delabSsePmovxOp "pmovsx" "bw" aw w?
+  | AvxOperation.pmovsxbd _ _ _ => delabSsePmovxOp "pmovsx" "bd" aw w?
+  | AvxOperation.pmovsxbq _ _ _ => delabSsePmovxOp "pmovsx" "bq" aw w?
+  | AvxOperation.pmovsxwd _ _ _ => delabSsePmovxOp "pmovsx" "wd" aw w?
+  | AvxOperation.pmovsxwq _ _ _ => delabSsePmovxOp "pmovsx" "wq" aw w?
+  | AvxOperation.pmovsxdq _ _ _ => delabSsePmovxOp "pmovsx" "dq" aw w?
+  -- VEX widening integer moves
+  | AvxOperation.vpmovzxbw _ _ _ => delabVexPmovxOp "vpmovzx" "bw" aw w?
+  | AvxOperation.vpmovzxbd _ _ _ => delabVexPmovxOp "vpmovzx" "bd" aw w?
+  | AvxOperation.vpmovzxbq _ _ _ => delabVexPmovxOp "vpmovzx" "bq" aw w?
+  | AvxOperation.vpmovzxwd _ _ _ => delabVexPmovxOp "vpmovzx" "wd" aw w?
+  | AvxOperation.vpmovzxwq _ _ _ => delabVexPmovxOp "vpmovzx" "wq" aw w?
+  | AvxOperation.vpmovzxdq _ _ _ => delabVexPmovxOp "vpmovzx" "dq" aw w?
+  | AvxOperation.vpmovsxbw _ _ _ => delabVexPmovxOp "vpmovsx" "bw" aw w?
+  | AvxOperation.vpmovsxbd _ _ _ => delabVexPmovxOp "vpmovsx" "bd" aw w?
+  | AvxOperation.vpmovsxbq _ _ _ => delabVexPmovxOp "vpmovsx" "bq" aw w?
+  | AvxOperation.vpmovsxwd _ _ _ => delabVexPmovxOp "vpmovsx" "wd" aw w?
+  | AvxOperation.vpmovsxwq _ _ _ => delabVexPmovxOp "vpmovsx" "wq" aw w?
+  | AvxOperation.vpmovsxdq _ _ _ => delabVexPmovxOp "vpmovsx" "dq" aw w?
   | _ => failure
 
 /-- Delaborate an `Instr` into an `x64_instr`. Fails for open or non-canonical instructions so the enclosing
