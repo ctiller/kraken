@@ -123,10 +123,11 @@ instance {w} : Gen (Reg w) where gen := match w with
   | .W8 => oneOf #[(.low · .W8) <$> gen, pick #[.ah, .bh, .ch, .dh]] | w => (.low · w) <$> gen
 instance {w} : Gen (AvxReg w) where gen := match w with
   | .W128 => .xmm <$> gen | .W256 => .ymm <$> gen | .W512 => .zmm <$> gen
--- Half of all addresses are slots in Kraken's stack mapping [rsp - 800, rsp) (usable when the
--- instruction's address size is 64 bits).
+-- Two thirds of addresses are slots in Kraken's stack mapping [rsp - 800, rsp), half of those
+-- 32-byte aligned so aligned 128/256-bit vector loads and stores succeed at runtime.
 instance : Gen AddrExpr := ⟨oneOf #[gen_ctors% AddrExpr,
-  return { base := some (.reg .rsp), idx := none, disp := .int64 (.ofInt (-1 - (← nextNat stackSize))) }]⟩
+  return { base := some (.reg .rsp), idx := none, disp := .int64 (.ofInt (-1 - (← nextNat stackSize))) },
+  return { base := some (.reg .rsp), idx := none, disp := .int64 (.ofInt (-32 * (1 + (← nextNat (stackSize / 32))))) }]⟩
 
 instance : Gen ShiftCountExpr := ⟨gen_ctors% ShiftCountExpr⟩
 instance : Gen RelRegOrMem := ⟨gen_ctors% RelRegOrMem⟩
@@ -148,9 +149,13 @@ def genSeed : GenM String := do
   let r := Kraken.X64.ATT.reg (.low r .W64)
   let movabs := s!"movabsq ${← nextNat (2 ^ 64)}, {r}"
   if ← pick #[true, false] then return movabs
-  -- Also copy it into one of xmm0-15 via the stack; they start zeroed, so SSE ops would
-  -- otherwise see only zeros.
-  return s!"{movabs}\nmovq {r}, -16(%rsp)\nmovq {r}, -8(%rsp)\nmovups -16(%rsp), %xmm{← nextNat 16}"
+  -- Also copy it into one of xmm0-15 or ymm0-15 via the stack; they start zeroed, so SIMD ops
+  -- would otherwise see only zeros (and upper bits of ymm wouldn't be tested).
+  let n ← nextNat 16
+  if ← pick #[true, false] then
+    return s!"{movabs}\nmovq {r}, -16(%rsp)\nmovq {r}, -8(%rsp)\nmovups -16(%rsp), %xmm{n}"
+  else
+    return s!"{movabs}\nmovq {r}, -32(%rsp)\nmovq {r}, -16(%rsp)\nvmovups -32(%rsp), %ymm{n}"
 
 -- APX is excluded because the hardware lacks it (e.g. `imul %edx, %r12d, %edi`), AVX-512 because
 -- the harness only observes ymm0-15.

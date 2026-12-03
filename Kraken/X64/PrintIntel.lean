@@ -95,12 +95,14 @@ def RegOrMem.toStr {w} (rm : RegOrMem w) (addr_w : Width := .W64) : String := ma
     | .W8 => "BYTE PTR " ++ a.toStr addr_w
 instance {w} : ToString (RegOrMem w) where toString rm := rm.toStr
 
+def AvxWidth.memPtr : AvxWidth → String
+  | .W512 => "ZMMWORD PTR "
+  | .W256 => "YMMWORD PTR "
+  | .W128 => "XMMWORD PTR "
+
 def AvxRegOrMem.toStr {w} (rm : AvxRegOrMem w) (addr_w : Width := .W64) : String := match rm with
   | .avx r => ToString.toString r
-  | .mem a => match w with
-    | .W512 => "ZMMWORD PTR " ++ a.toStr addr_w
-    | .W256 => "YMMWORD PTR " ++ a.toStr addr_w
-    | .W128 => "XMMWORD PTR " ++ a.toStr addr_w
+  | .mem a => w.memPtr ++ a.toStr addr_w
 instance {w} : ToString (AvxRegOrMem w) where toString rm := rm.toStr
 
 def Operand.toStr {w} (op : Operand w) (addr_w : Width := .W64) : String := match op with
@@ -195,7 +197,12 @@ instance {w} : ToString (Operation w) where toString op := op.toStr
 /-- The mnemonic of a move between a vector register and 32 or 64 bits elsewhere. -/
 def vmovName (n : Width) : String := if n == .W32 then "vmovd" else "vmovq"
 
-def AvxOperation.toStr {w} (op : AvxOperation w) (addr_w : Width := .W64) : String := match op with
+def AvxOperation.toStr {w} (op : AvxOperation w) (addr_w : Width := .W64) : String :=
+  let load (mn : String) (dst : AvxReg w) (src : AddrExpr) := s!"{mn} {dst}, {w.memPtr}{src.toStr addr_w}"
+  let store (mn : String) (dst : AddrExpr) (src : AvxReg w) := s!"{mn} {w.memPtr}{dst.toStr addr_w}, {src}"
+  let rmReg (mn : String) (dst : AvxReg w) (src : AvxRegOrMem w) := s!"{mn} {dst}, {src.toStr addr_w}"
+  let vex3 (mn : String) (dst src1 : AvxReg w) (src2 : AvxRegOrMem w) := s!"{mn} {dst}, {src1}, {src2.toStr addr_w}"
+  match op with
   | .movups dst src => s!"movups {dst.toStr addr_w}, {src.toStr addr_w}"
   | .vmovups dst src => s!"vmovups {dst.toStr addr_w}, {src.toStr addr_w}"
   | .movaps dst src => s!"movaps {dst.toStr addr_w}, {src.toStr addr_w}"
@@ -222,6 +229,53 @@ def AvxOperation.toStr {w} (op : AvxOperation w) (addr_w : Width := .W64) : Stri
   | .vprord dst src imm => s!"vprord {dst.toStr addr_w}, {src.toStr addr_w}, {imm}"
   | .vpsrld dst src imm => s!"vpsrld {dst.toStr addr_w}, {src.toStr addr_w}, {imm}"
   | .vpternlogd dst b c imm => s!"vpternlogd {dst.toStr addr_w}, {b.toStr addr_w}, {c.toStr addr_w}, {imm}"
+  | .movupd dst src => s!"movupd {dst.toStr addr_w}, {src.toStr addr_w}"
+  | .vmovupd dst src => s!"vmovupd {dst.toStr addr_w}, {src.toStr addr_w}"
+  | .lddqu dst src => load "lddqu" dst src
+  | .vlddqu dst src => load "vlddqu" dst src
+  | .movapd dst src => s!"movapd {dst.toStr addr_w}, {src.toStr addr_w}"
+  | .vmovapd dst src => s!"vmovapd {dst.toStr addr_w}, {src.toStr addr_w}"
+  | .movntps dst src => store "movntps" dst src
+  | .movntpd dst src => store "movntpd" dst src
+  | .movntdq dst src => store "movntdq" dst src
+  | .movntdqa dst src => load "movntdqa" dst src
+  | .vmovntps dst src => store "vmovntps" dst src
+  | .vmovntpd dst src => store "vmovntpd" dst src
+  | .vmovntdq dst src => store "vmovntdq" dst src
+  | .vmovntdqa dst src => load "vmovntdqa" dst src
+  | .por dst src => rmReg "por" dst src
+  | .andps dst src => rmReg "andps" dst src
+  | .andnps dst src => rmReg "andnps" dst src
+  | .orps dst src => rmReg "orps" dst src
+  | .xorps dst src => rmReg "xorps" dst src
+  | .andpd dst src => rmReg "andpd" dst src
+  | .andnpd dst src => rmReg "andnpd" dst src
+  | .orpd dst src => rmReg "orpd" dst src
+  | .xorpd dst src => rmReg "xorpd" dst src
+  | .vandps dst a b => vex3 "vandps" dst a b
+  | .vandnps dst a b => vex3 "vandnps" dst a b
+  | .vorps dst a b => vex3 "vorps" dst a b
+  | .vxorps dst a b => vex3 "vxorps" dst a b
+  | .vandpd dst a b => vex3 "vandpd" dst a b
+  | .vandnpd dst a b => vex3 "vandnpd" dst a b
+  | .vorpd dst a b => vex3 "vorpd" dst a b
+  | .vxorpd dst a b => vex3 "vxorpd" dst a b
+  | .pcmpeqb dst src => rmReg "pcmpeqb" dst src
+  | .pcmpeqw dst src => rmReg "pcmpeqw" dst src
+  | .pcmpeqd dst src => rmReg "pcmpeqd" dst src
+  | .pcmpeqq dst src => rmReg "pcmpeqq" dst src
+  | .pcmpgtb dst src => rmReg "pcmpgtb" dst src
+  | .pcmpgtw dst src => rmReg "pcmpgtw" dst src
+  | .pcmpgtd dst src => rmReg "pcmpgtd" dst src
+  | .pcmpgtq dst src => rmReg "pcmpgtq" dst src
+  | .vpcmpeqb dst a b => vex3 "vpcmpeqb" dst a b
+  | .vpcmpeqw dst a b => vex3 "vpcmpeqw" dst a b
+  | .vpcmpeqd dst a b => vex3 "vpcmpeqd" dst a b
+  | .vpcmpeqq dst a b => vex3 "vpcmpeqq" dst a b
+  | .vpcmpgtb dst a b => vex3 "vpcmpgtb" dst a b
+  | .vpcmpgtw dst a b => vex3 "vpcmpgtw" dst a b
+  | .vpcmpgtd dst a b => vex3 "vpcmpgtd" dst a b
+  | .vpcmpgtq dst a b => vex3 "vpcmpgtq" dst a b
 instance {w} : ToString (Operation w) where toString op := op.toStr
 
 instance : ToString Instr where

@@ -336,6 +336,112 @@ syntax &"sha256msg2" : x64_avx_op
 syntax &"vmovdqu32" : x64_avx_op
 /-- Move aligned packed 32-bit integer values (AVX-512). -/
 syntax &"vmovdqa32" : x64_avx_op
+/-- Move unaligned packed double-precision values (SSE2). -/
+syntax &"movupd" : x64_avx_op
+/-- AVX move unaligned packed double-precision values. -/
+syntax &"vmovupd" : x64_avx_op
+/-- Move aligned packed double-precision values (SSE2). -/
+syntax &"movapd" : x64_avx_op
+/-- AVX move aligned packed double-precision values. -/
+syntax &"vmovapd" : x64_avx_op
+
+/-- SSE/AVX load-only vector instruction mnemonics (`mem, reg`). -/
+declare_syntax_cat x64_avx_load_op (behavior := both)
+/-- Load unaligned integer 128 bits (SSE3). -/
+syntax &"lddqu" : x64_avx_load_op
+/-- AVX load unaligned packed integer values. -/
+syntax &"vlddqu" : x64_avx_load_op
+/-- Load double quadword non-temporal aligned hint (SSE4.1). -/
+syntax &"movntdqa" : x64_avx_load_op
+/-- AVX load non-temporal aligned packed integers. -/
+syntax &"vmovntdqa" : x64_avx_load_op
+
+/-- SSE/AVX store-only vector instruction mnemonics (`reg, mem`). -/
+declare_syntax_cat x64_avx_store_op (behavior := both)
+/-- Store aligned four packed single-precision values using non-temporal hint (SSE). -/
+syntax &"movntps" : x64_avx_store_op
+/-- Store aligned packed double-precision values using non-temporal hint (SSE2). -/
+syntax &"movntpd" : x64_avx_store_op
+/-- Store aligned packed integer values using non-temporal hint (SSE2). -/
+syntax &"movntdq" : x64_avx_store_op
+/-- AVX store aligned packed single-precision values using non-temporal hint. -/
+syntax &"vmovntps" : x64_avx_store_op
+/-- AVX store aligned packed double-precision values using non-temporal hint. -/
+syntax &"vmovntpd" : x64_avx_store_op
+/-- AVX store aligned packed integer values using non-temporal hint. -/
+syntax &"vmovntdq" : x64_avx_store_op
+
+/-- Legacy SSE 2-operand vector ALU/comparison mnemonics (`reg/mem, reg`). -/
+declare_syntax_cat x64_avx_rm_reg_op (behavior := both)
+/-- Bitwise logical OR (SSE2). -/
+syntax &"por" : x64_avx_rm_reg_op
+/-- Bitwise logical AND of packed single-precision values (SSE). -/
+syntax &"andps" : x64_avx_rm_reg_op
+/-- Bitwise logical AND NOT of packed single-precision values (SSE). -/
+syntax &"andnps" : x64_avx_rm_reg_op
+/-- Bitwise logical OR of packed single-precision values (SSE). -/
+syntax &"orps" : x64_avx_rm_reg_op
+/-- Bitwise logical XOR of packed single-precision values (SSE). -/
+syntax &"xorps" : x64_avx_rm_reg_op
+/-- Bitwise logical AND of packed double-precision values (SSE2). -/
+syntax &"andpd" : x64_avx_rm_reg_op
+/-- Bitwise logical AND NOT of packed double-precision values (SSE2). -/
+syntax &"andnpd" : x64_avx_rm_reg_op
+/-- Bitwise logical OR of packed double-precision values (SSE2). -/
+syntax &"orpd" : x64_avx_rm_reg_op
+/-- Bitwise logical XOR of packed double-precision values (SSE2). -/
+syntax &"xorpd" : x64_avx_rm_reg_op
+/-- Compare packed bytes for equality (SSE2). -/
+syntax &"pcmpeqb" : x64_avx_rm_reg_op
+/-- Compare packed words for equality (SSE2). -/
+syntax &"pcmpeqw" : x64_avx_rm_reg_op
+/-- Compare packed doublewords for equality (SSE2). -/
+syntax &"pcmpeqd" : x64_avx_rm_reg_op
+/-- Compare packed quadwords for equality (SSE4.1). -/
+syntax &"pcmpeqq" : x64_avx_rm_reg_op
+/-- Compare packed signed bytes for greater than (SSE2). -/
+syntax &"pcmpgtb" : x64_avx_rm_reg_op
+/-- Compare packed signed words for greater than (SSE2). -/
+syntax &"pcmpgtw" : x64_avx_rm_reg_op
+/-- Compare packed signed doublewords for greater than (SSE2). -/
+syntax &"pcmpgtd" : x64_avx_rm_reg_op
+/-- Compare packed signed quadwords for greater than (SSE4.2). -/
+syntax &"pcmpgtq" : x64_avx_rm_reg_op
+
+/-- VEX/EVEX 3-operand vector ALU/comparison mnemonics (`reg/mem, reg, reg`). -/
+declare_syntax_cat x64_avx_vex3_op (behavior := both)
+/-- AVX bitwise logical AND of packed single-precision values. -/
+syntax &"vandps" : x64_avx_vex3_op
+/-- AVX bitwise logical AND NOT of packed single-precision values. -/
+syntax &"vandnps" : x64_avx_vex3_op
+/-- AVX bitwise logical OR of packed single-precision values. -/
+syntax &"vorps" : x64_avx_vex3_op
+/-- AVX bitwise logical XOR of packed single-precision values. -/
+syntax &"vxorps" : x64_avx_vex3_op
+/-- AVX bitwise logical AND of packed double-precision values. -/
+syntax &"vandpd" : x64_avx_vex3_op
+/-- AVX bitwise logical AND NOT of packed double-precision values. -/
+syntax &"vandnpd" : x64_avx_vex3_op
+/-- AVX bitwise logical OR of packed double-precision values. -/
+syntax &"vorpd" : x64_avx_vex3_op
+/-- AVX bitwise logical XOR of packed double-precision values. -/
+syntax &"vxorpd" : x64_avx_vex3_op
+/-- AVX compare packed bytes for equality. -/
+syntax &"vpcmpeqb" : x64_avx_vex3_op
+/-- AVX compare packed words for equality. -/
+syntax &"vpcmpeqw" : x64_avx_vex3_op
+/-- AVX compare packed doublewords for equality. -/
+syntax &"vpcmpeqd" : x64_avx_vex3_op
+/-- AVX compare packed quadwords for equality. -/
+syntax &"vpcmpeqq" : x64_avx_vex3_op
+/-- AVX compare packed signed bytes for greater than. -/
+syntax &"vpcmpgtb" : x64_avx_vex3_op
+/-- AVX compare packed signed words for greater than. -/
+syntax &"vpcmpgtw" : x64_avx_vex3_op
+/-- AVX compare packed signed doublewords for greater than. -/
+syntax &"vpcmpgtd" : x64_avx_vex3_op
+/-- AVX compare packed signed quadwords for greater than. -/
+syntax &"vpcmpgtq" : x64_avx_vex3_op
 
 /-- SSE/AVX vector instruction mnemonics taking an 8-bit immediate (`$imm, src, dst`). -/
 declare_syntax_cat x64_avx_imm_op (behavior := both)
@@ -437,6 +543,10 @@ syntax withPosition(&"movzx" ppSpace lineEq x64_reg ", " lineEq x64_reg) : x64_i
 syntax withPosition(x64_ext_mov_op ppSpace lineEq x64_operand ", " lineEq x64_reg) : x64_instr
 syntax withPosition(x64_lea_op ppSpace lineEq x64_mem ", " lineEq x64_reg) : x64_instr
 syntax withPosition(x64_avx_op ppSpace lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
+syntax withPosition(x64_avx_load_op ppSpace lineEq x64_mem ", " lineEq x64_avx_reg) : x64_instr
+syntax withPosition(x64_avx_store_op ppSpace lineEq x64_avx_reg ", " lineEq x64_mem) : x64_instr
+syntax withPosition(x64_avx_rm_reg_op ppSpace lineEq x64_avx_operand ", " lineEq x64_avx_reg) : x64_instr
+syntax withPosition(x64_avx_vex3_op ppSpace lineEq x64_avx_operand ", " lineEq x64_avx_reg ", " lineEq x64_avx_reg) : x64_instr
 syntax withPosition(&"sha256rnds2" ppSpace lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
 syntax withPosition(&"sha256rnds2" ppSpace lineEq x64_avx_reg ", "  x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
 syntax withPosition(&"vpaddd" ppSpace lineEq x64_avx_operand ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr

@@ -577,6 +577,10 @@ def elabAvxOp (stx : TSyntax `x64_avx_op) : TermElabM Expr := withRef stx do
   | `(x64_avx_op| sha256msg2)  => pure (mkConst ``AvxOperation.sha256msg2)
   | `(x64_avx_op| vmovdqu32)   => pure (mkConst ``AvxOperation.vmovdqu32)
   | `(x64_avx_op| vmovdqa32)   => pure (mkConst ``AvxOperation.vmovdqa32)
+  | `(x64_avx_op| movupd)      => pure (mkConst ``AvxOperation.movupd)
+  | `(x64_avx_op| vmovupd)     => pure (mkConst ``AvxOperation.vmovupd)
+  | `(x64_avx_op| movapd)      => pure (mkConst ``AvxOperation.movapd)
+  | `(x64_avx_op| vmovapd)     => pure (mkConst ``AvxOperation.vmovapd)
   | _ =>
     let (stem, sfx) ← splitSuffixed stx
     match stem, sfx with
@@ -586,6 +590,69 @@ def elabAvxOp (stx : TSyntax `x64_avx_op) : TermElabM Expr := withRef stx do
     | "add",   "ps" => pure (mkConst ``AvxOperation.addps)
     | "sub",   "ps" => pure (mkConst ``AvxOperation.subps)
     | _, _          => throwError "invalid AVX mnemonic"
+
+/-- The `AvxOperation` constructor of an `x64_avx_load_op`. -/
+def elabAvxLoadOp (stx : TSyntax `x64_avx_load_op) : TermElabM Expr := withRef stx do
+  match stx with
+  | `(x64_avx_load_op| lddqu)     => pure (mkConst ``AvxOperation.lddqu)
+  | `(x64_avx_load_op| vlddqu)    => pure (mkConst ``AvxOperation.vlddqu)
+  | `(x64_avx_load_op| movntdqa)  => pure (mkConst ``AvxOperation.movntdqa)
+  | `(x64_avx_load_op| vmovntdqa) => pure (mkConst ``AvxOperation.vmovntdqa)
+  | _                             => throwError "invalid AVX load mnemonic"
+
+/-- The `AvxOperation` constructor of an `x64_avx_store_op`. -/
+def elabAvxStoreOp (stx : TSyntax `x64_avx_store_op) : TermElabM Expr := withRef stx do
+  match stx with
+  | `(x64_avx_store_op| movntps)  => pure (mkConst ``AvxOperation.movntps)
+  | `(x64_avx_store_op| movntpd)  => pure (mkConst ``AvxOperation.movntpd)
+  | `(x64_avx_store_op| movntdq)  => pure (mkConst ``AvxOperation.movntdq)
+  | `(x64_avx_store_op| vmovntps) => pure (mkConst ``AvxOperation.vmovntps)
+  | `(x64_avx_store_op| vmovntpd) => pure (mkConst ``AvxOperation.vmovntpd)
+  | `(x64_avx_store_op| vmovntdq) => pure (mkConst ``AvxOperation.vmovntdq)
+  | _                             => throwError "invalid AVX store mnemonic"
+
+/-- The `AvxOperation` constructor of an `x64_avx_rm_reg_op`. -/
+def elabAvxRmRegOp (stx : TSyntax `x64_avx_rm_reg_op) : TermElabM Expr := withRef stx do
+  match stx with
+  | `(x64_avx_rm_reg_op| por)     => pure (mkConst ``AvxOperation.por)
+  | `(x64_avx_rm_reg_op| andps)   => pure (mkConst ``AvxOperation.andps)
+  | `(x64_avx_rm_reg_op| andnps)  => pure (mkConst ``AvxOperation.andnps)
+  | `(x64_avx_rm_reg_op| orps)    => pure (mkConst ``AvxOperation.orps)
+  | `(x64_avx_rm_reg_op| xorps)   => pure (mkConst ``AvxOperation.xorps)
+  | `(x64_avx_rm_reg_op| andpd)   => pure (mkConst ``AvxOperation.andpd)
+  | `(x64_avx_rm_reg_op| andnpd)  => pure (mkConst ``AvxOperation.andnpd)
+  | `(x64_avx_rm_reg_op| orpd)    => pure (mkConst ``AvxOperation.orpd)
+  | `(x64_avx_rm_reg_op| xorpd)   => pure (mkConst ``AvxOperation.xorpd)
+  | `(x64_avx_rm_reg_op| pcmpeqb) => pure (mkConst ``AvxOperation.pcmpeqb)
+  | `(x64_avx_rm_reg_op| pcmpeqw) => pure (mkConst ``AvxOperation.pcmpeqw)
+  | `(x64_avx_rm_reg_op| pcmpeqd) => pure (mkConst ``AvxOperation.pcmpeqd)
+  | `(x64_avx_rm_reg_op| pcmpeqq) => pure (mkConst ``AvxOperation.pcmpeqq)
+  | `(x64_avx_rm_reg_op| pcmpgtb) => pure (mkConst ``AvxOperation.pcmpgtb)
+  | `(x64_avx_rm_reg_op| pcmpgtw) => pure (mkConst ``AvxOperation.pcmpgtw)
+  | `(x64_avx_rm_reg_op| pcmpgtd) => pure (mkConst ``AvxOperation.pcmpgtd)
+  | `(x64_avx_rm_reg_op| pcmpgtq) => pure (mkConst ``AvxOperation.pcmpgtq)
+  | _                             => throwError "invalid SSE mnemonic"
+
+/-- The `AvxOperation` constructor of an `x64_avx_vex3_op`. -/
+def elabAvxVex3Op (stx : TSyntax `x64_avx_vex3_op) : TermElabM Expr := withRef stx do
+  match stx with
+  | `(x64_avx_vex3_op| vandps)   => pure (mkConst ``AvxOperation.vandps)
+  | `(x64_avx_vex3_op| vandnps)  => pure (mkConst ``AvxOperation.vandnps)
+  | `(x64_avx_vex3_op| vorps)    => pure (mkConst ``AvxOperation.vorps)
+  | `(x64_avx_vex3_op| vxorps)   => pure (mkConst ``AvxOperation.vxorps)
+  | `(x64_avx_vex3_op| vandpd)   => pure (mkConst ``AvxOperation.vandpd)
+  | `(x64_avx_vex3_op| vandnpd)  => pure (mkConst ``AvxOperation.vandnpd)
+  | `(x64_avx_vex3_op| vorpd)    => pure (mkConst ``AvxOperation.vorpd)
+  | `(x64_avx_vex3_op| vxorpd)   => pure (mkConst ``AvxOperation.vxorpd)
+  | `(x64_avx_vex3_op| vpcmpeqb) => pure (mkConst ``AvxOperation.vpcmpeqb)
+  | `(x64_avx_vex3_op| vpcmpeqw) => pure (mkConst ``AvxOperation.vpcmpeqw)
+  | `(x64_avx_vex3_op| vpcmpeqd) => pure (mkConst ``AvxOperation.vpcmpeqd)
+  | `(x64_avx_vex3_op| vpcmpeqq) => pure (mkConst ``AvxOperation.vpcmpeqq)
+  | `(x64_avx_vex3_op| vpcmpgtb) => pure (mkConst ``AvxOperation.vpcmpgtb)
+  | `(x64_avx_vex3_op| vpcmpgtw) => pure (mkConst ``AvxOperation.vpcmpgtw)
+  | `(x64_avx_vex3_op| vpcmpgtd) => pure (mkConst ``AvxOperation.vpcmpgtd)
+  | `(x64_avx_vex3_op| vpcmpgtq) => pure (mkConst ``AvxOperation.vpcmpgtq)
+  | _                            => throwError "invalid VEX mnemonic"
 
 /-- The `AvxOperation` constructor of an `x64_avx_imm_op`. -/
 def elabAvxImmOp (stx : TSyntax `x64_avx_imm_op) : TermElabM Expr := withRef stx do
@@ -729,6 +796,31 @@ def elabInstr (stx : TSyntax `x64_instr) : TermElabM Expr := withRef stx do
       let src ← elabAvxRegOrMem src
       let dst ← elabAvxRegOrMem dst
       mkAppWidth mk #[dst, src]
+  | `(x64_instr| $op:x64_avx_load_op $src:x64_mem, $dst:x64_avx_reg) =>
+    mkAvxInstr do
+      let mk ← elabAvxLoadOp op
+      let src ← elabMem src
+      let dst ← elabAvxReg dst
+      mkAppWidth mk #[dst, src]
+  | `(x64_instr| $op:x64_avx_store_op $src:x64_avx_reg, $dst:x64_mem) =>
+    mkAvxInstr do
+      let mk ← elabAvxStoreOp op
+      let src ← elabAvxReg src
+      let dst ← elabMem dst
+      mkAppWidth mk #[dst, src]
+  | `(x64_instr| $op:x64_avx_rm_reg_op $src:x64_avx_operand, $dst:x64_avx_reg) =>
+    mkAvxInstr do
+      let mk ← elabAvxRmRegOp op
+      let src ← elabAvxRegOrMem src
+      let dst ← elabAvxReg dst
+      mkAppWidth mk #[dst, src]
+  | `(x64_instr| $op:x64_avx_vex3_op $src2:x64_avx_operand, $src1:x64_avx_reg, $dst:x64_avx_reg) =>
+    mkAvxInstr do
+      let mk ← elabAvxVex3Op op
+      let src2 ← elabAvxRegOrMem src2
+      let src1 ← elabAvxReg src1
+      let dst ← elabAvxReg dst
+      mkAppWidth mk #[dst, src1, src2]
   | `(x64_instr| sha256rnds2 $src:x64_avx_operand, $dst:x64_avx_operand) =>
     mkAvxInstr do
       let src ← elabAvxRegOrMem src

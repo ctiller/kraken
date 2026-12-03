@@ -788,6 +788,27 @@ private def delabAvxBinOp (op : TSyntax `x64_avx_op) (aw : Width) : X64DelabM (T
   unless avxOperandDeterminesWidth src || avxOperandDeterminesWidth dst do failure
   `(x64_instr| $op:x64_avx_op $src:x64_avx_operand, $dst:x64_avx_operand)
 
+private def delabAvxLoadOp (op : TSyntax `x64_avx_load_op) (aw : Width) : X64DelabM (TSyntax `x64_instr) := do
+  let dst ← withNaryArg 1 delabAvxReg
+  let src ← withNaryArg 2 (delabMem aw)
+  `(x64_instr| $op:x64_avx_load_op $src:x64_mem, $dst:x64_avx_reg)
+
+private def delabAvxStoreOp (op : TSyntax `x64_avx_store_op) (aw : Width) : X64DelabM (TSyntax `x64_instr) := do
+  let dst ← withNaryArg 1 (delabMem aw)
+  let src ← withNaryArg 2 delabAvxReg
+  `(x64_instr| $op:x64_avx_store_op $src:x64_avx_reg, $dst:x64_mem)
+
+private def delabAvxRmRegOp (op : TSyntax `x64_avx_rm_reg_op) (aw : Width) : X64DelabM (TSyntax `x64_instr) := do
+  let dst ← withNaryArg 1 delabAvxReg
+  let src ← withNaryArg 2 (delabAvxRegOrMem aw)
+  `(x64_instr| $op:x64_avx_rm_reg_op $src:x64_avx_operand, $dst:x64_avx_reg)
+
+private def delabAvxVex3Op (op : TSyntax `x64_avx_vex3_op) (aw : Width) : X64DelabM (TSyntax `x64_instr) := do
+  let dst ← withNaryArg 1 delabAvxReg
+  let src1 ← withNaryArg 2 delabAvxReg
+  let src2 ← withNaryArg 3 (delabAvxRegOrMem aw)
+  `(x64_instr| $op:x64_avx_vex3_op $src2:x64_avx_operand, $src1:x64_avx_reg, $dst:x64_avx_reg)
+
 private def delabAvxImmOp (op : TSyntax `x64_avx_imm_op) (aw : Width) : X64DelabM (TSyntax `x64_instr) := do
   let dst ← withNaryArg 1 (delabAvxRegOrMem aw)
   let src ← withNaryArg 2 (delabAvxRegOrMem aw)
@@ -863,6 +884,53 @@ private def delabAvxOperation (aw : Width) (w? : Option AvxWidth) : X64DelabM (T
   | AvxOperation.vzeroupper _ =>
     unless w? == some .W128 do failure
     `(x64_instr| vzeroupper)
+  | AvxOperation.movupd  _ _ _ => delabAvxBinOp (← `(x64_avx_op| movupd))  aw
+  | AvxOperation.vmovupd _ _ _ => delabAvxBinOp (← `(x64_avx_op| vmovupd)) aw
+  | AvxOperation.movapd  _ _ _ => delabAvxBinOp (← `(x64_avx_op| movapd))  aw
+  | AvxOperation.vmovapd _ _ _ => delabAvxBinOp (← `(x64_avx_op| vmovapd)) aw
+  | AvxOperation.lddqu     _ _ _ => delabAvxLoadOp (← `(x64_avx_load_op| lddqu))     aw
+  | AvxOperation.vlddqu    _ _ _ => delabAvxLoadOp (← `(x64_avx_load_op| vlddqu))    aw
+  | AvxOperation.movntdqa  _ _ _ => delabAvxLoadOp (← `(x64_avx_load_op| movntdqa))  aw
+  | AvxOperation.vmovntdqa _ _ _ => delabAvxLoadOp (← `(x64_avx_load_op| vmovntdqa)) aw
+  | AvxOperation.movntps  _ _ _ => delabAvxStoreOp (← `(x64_avx_store_op| movntps))  aw
+  | AvxOperation.movntpd  _ _ _ => delabAvxStoreOp (← `(x64_avx_store_op| movntpd))  aw
+  | AvxOperation.movntdq  _ _ _ => delabAvxStoreOp (← `(x64_avx_store_op| movntdq))  aw
+  | AvxOperation.vmovntps _ _ _ => delabAvxStoreOp (← `(x64_avx_store_op| vmovntps)) aw
+  | AvxOperation.vmovntpd _ _ _ => delabAvxStoreOp (← `(x64_avx_store_op| vmovntpd)) aw
+  | AvxOperation.vmovntdq _ _ _ => delabAvxStoreOp (← `(x64_avx_store_op| vmovntdq)) aw
+  | AvxOperation.por     _ _ _ => delabAvxRmRegOp (← `(x64_avx_rm_reg_op| por))     aw
+  | AvxOperation.andps   _ _ _ => delabAvxRmRegOp (← `(x64_avx_rm_reg_op| andps))   aw
+  | AvxOperation.andnps  _ _ _ => delabAvxRmRegOp (← `(x64_avx_rm_reg_op| andnps))  aw
+  | AvxOperation.orps    _ _ _ => delabAvxRmRegOp (← `(x64_avx_rm_reg_op| orps))    aw
+  | AvxOperation.xorps   _ _ _ => delabAvxRmRegOp (← `(x64_avx_rm_reg_op| xorps))   aw
+  | AvxOperation.andpd   _ _ _ => delabAvxRmRegOp (← `(x64_avx_rm_reg_op| andpd))   aw
+  | AvxOperation.andnpd  _ _ _ => delabAvxRmRegOp (← `(x64_avx_rm_reg_op| andnpd))  aw
+  | AvxOperation.orpd    _ _ _ => delabAvxRmRegOp (← `(x64_avx_rm_reg_op| orpd))    aw
+  | AvxOperation.xorpd   _ _ _ => delabAvxRmRegOp (← `(x64_avx_rm_reg_op| xorpd))   aw
+  | AvxOperation.pcmpeqb _ _ _ => delabAvxRmRegOp (← `(x64_avx_rm_reg_op| pcmpeqb)) aw
+  | AvxOperation.pcmpeqw _ _ _ => delabAvxRmRegOp (← `(x64_avx_rm_reg_op| pcmpeqw)) aw
+  | AvxOperation.pcmpeqd _ _ _ => delabAvxRmRegOp (← `(x64_avx_rm_reg_op| pcmpeqd)) aw
+  | AvxOperation.pcmpeqq _ _ _ => delabAvxRmRegOp (← `(x64_avx_rm_reg_op| pcmpeqq)) aw
+  | AvxOperation.pcmpgtb _ _ _ => delabAvxRmRegOp (← `(x64_avx_rm_reg_op| pcmpgtb)) aw
+  | AvxOperation.pcmpgtw _ _ _ => delabAvxRmRegOp (← `(x64_avx_rm_reg_op| pcmpgtw)) aw
+  | AvxOperation.pcmpgtd _ _ _ => delabAvxRmRegOp (← `(x64_avx_rm_reg_op| pcmpgtd)) aw
+  | AvxOperation.pcmpgtq _ _ _ => delabAvxRmRegOp (← `(x64_avx_rm_reg_op| pcmpgtq)) aw
+  | AvxOperation.vandps   _ _ _ _ => delabAvxVex3Op (← `(x64_avx_vex3_op| vandps))   aw
+  | AvxOperation.vandnps  _ _ _ _ => delabAvxVex3Op (← `(x64_avx_vex3_op| vandnps))  aw
+  | AvxOperation.vorps    _ _ _ _ => delabAvxVex3Op (← `(x64_avx_vex3_op| vorps))    aw
+  | AvxOperation.vxorps   _ _ _ _ => delabAvxVex3Op (← `(x64_avx_vex3_op| vxorps))   aw
+  | AvxOperation.vandpd   _ _ _ _ => delabAvxVex3Op (← `(x64_avx_vex3_op| vandpd))   aw
+  | AvxOperation.vandnpd  _ _ _ _ => delabAvxVex3Op (← `(x64_avx_vex3_op| vandnpd))  aw
+  | AvxOperation.vorpd    _ _ _ _ => delabAvxVex3Op (← `(x64_avx_vex3_op| vorpd))    aw
+  | AvxOperation.vxorpd   _ _ _ _ => delabAvxVex3Op (← `(x64_avx_vex3_op| vxorpd))   aw
+  | AvxOperation.vpcmpeqb _ _ _ _ => delabAvxVex3Op (← `(x64_avx_vex3_op| vpcmpeqb)) aw
+  | AvxOperation.vpcmpeqw _ _ _ _ => delabAvxVex3Op (← `(x64_avx_vex3_op| vpcmpeqw)) aw
+  | AvxOperation.vpcmpeqd _ _ _ _ => delabAvxVex3Op (← `(x64_avx_vex3_op| vpcmpeqd)) aw
+  | AvxOperation.vpcmpeqq _ _ _ _ => delabAvxVex3Op (← `(x64_avx_vex3_op| vpcmpeqq)) aw
+  | AvxOperation.vpcmpgtb _ _ _ _ => delabAvxVex3Op (← `(x64_avx_vex3_op| vpcmpgtb)) aw
+  | AvxOperation.vpcmpgtw _ _ _ _ => delabAvxVex3Op (← `(x64_avx_vex3_op| vpcmpgtw)) aw
+  | AvxOperation.vpcmpgtd _ _ _ _ => delabAvxVex3Op (← `(x64_avx_vex3_op| vpcmpgtd)) aw
+  | AvxOperation.vpcmpgtq _ _ _ _ => delabAvxVex3Op (← `(x64_avx_vex3_op| vpcmpgtq)) aw
   | _ => failure
 
 /-- Delaborate an `Instr` into an `x64_instr`. Fails for open or non-canonical instructions so the enclosing

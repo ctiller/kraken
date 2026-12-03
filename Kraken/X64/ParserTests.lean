@@ -1018,4 +1018,174 @@ info: ⸨prog|
 
 end sse_and_vex
 
+section simd_mov_logic_pcmp
+
+run_meta do
+  assert! ← [
+    ⸨prog|
+movupd (%rsp), %xmm0
+movupd %xmm0, 3(%rsp)
+movupd %xmm0, %xmm1
+vmovupd 1(%rsp), %xmm2
+vmovupd %ymm2, 5(%rsp)
+vmovupd %zmm3, %zmm4
+lddqu 3(%rsp), %xmm5
+vlddqu 1(%rsp), %xmm6
+vlddqu 7(%rsp), %ymm7
+movapd (%rsp), %xmm8
+movapd %xmm8, 16(%rsp)
+vmovapd (%rsp), %ymm9
+vmovapd %zmm10, 64(%rsp)
+movntps %xmm0, (%rsp)
+movntpd %xmm1, 16(%rsp)
+movntdq %xmm2, 32(%rsp)
+movntdqa 48(%rsp), %xmm3
+vmovntps %ymm4, (%rsp)
+vmovntpd %zmm5, 64(%rsp)
+vmovntdq %xmm6, 16(%rsp)
+vmovntdqa 32(%rsp), %ymm7
+vmovntdqa 64(%rsp), %zmm8
+⸩,
+    ⸨prog|
+por (%rsp), %xmm0
+andps %xmm1, %xmm2
+andnps (%rsp), %xmm3
+orps %xmm4, %xmm5
+xorps (%rsp), %xmm6
+andpd %xmm7, %xmm8
+andnpd (%rsp), %xmm9
+orpd %xmm10, %xmm11
+xorpd (%rsp), %xmm12
+vandps 1(%rsp), %xmm0, %xmm1
+vandnps %ymm2, %ymm3, %ymm4
+vorps (%rsp), %zmm5, %zmm6
+vxorps %ymm7, %ymm8, %ymm9
+vandpd 3(%rsp), %ymm10, %ymm11
+vandnpd %zmm12, %zmm13, %zmm14
+vorpd (%rsp), %xmm0, %xmm1
+vxorpd %ymm2, %ymm3, %ymm4
+⸩,
+    ⸨prog|
+pcmpeqb (%rsp), %xmm0
+pcmpeqw %xmm1, %xmm2
+pcmpeqd (%rsp), %xmm3
+pcmpeqq %xmm4, %xmm5
+pcmpgtb (%rsp), %xmm6
+pcmpgtw %xmm7, %xmm8
+pcmpgtd (%rsp), %xmm9
+pcmpgtq %xmm10, %xmm11
+vpcmpeqb 1(%rsp), %xmm0, %xmm1
+vpcmpeqw %ymm2, %ymm3, %ymm4
+vpcmpeqd 3(%rsp), %ymm5, %ymm6
+vpcmpeqq %xmm7, %xmm8, %xmm9
+vpcmpgtb (%rsp), %ymm10, %ymm11
+vpcmpgtw %xmm0, %xmm1, %xmm2
+vpcmpgtd 5(%rsp), %ymm3, %ymm4
+vpcmpgtq %ymm5, %ymm6, %ymm7
+⸩
+  ].allM agreesWithCombinatorParser
+
+/--
+info: ⸨prog|
+  movupd (%rsp), %xmm0
+  vmovupd %ymm1, 3(%rsp)
+  lddqu 1(%rsp), %xmm2
+  vlddqu 5(%rsp), %ymm3
+  movapd (%rsp), %xmm4
+  vmovapd 64(%rsp), %zmm5
+  movntps %xmm0, (%rsp)
+  movntpd %xmm1, 16(%rsp)
+  movntdq %xmm2, 32(%rsp)
+  movntdqa 48(%rsp), %xmm3
+  vmovntps %ymm4, (%rsp)
+  vmovntpd %zmm5, 64(%rsp)
+  vmovntdq %ymm6, 32(%rsp)
+  vmovntdqa 64(%rsp), %zmm7
+  por (%rsp), %xmm0
+  andps %xmm1, %xmm2
+  andnps (%rsp), %xmm3
+  orps %xmm4, %xmm5
+  xorps (%rsp), %xmm6
+  andpd %xmm7, %xmm8
+  andnpd (%rsp), %xmm9
+  orpd %xmm10, %xmm11
+  xorpd (%rsp), %xmm12
+  vandps (%rsp), %ymm0, %ymm1
+  vandnps %ymm2, %ymm3, %ymm4
+  vorps (%rsp), %zmm5, %zmm6
+  vxorps %xmm7, %xmm8, %xmm9
+  vandpd (%rsp), %ymm10, %ymm11
+  vandnpd %zmm12, %zmm13, %zmm14
+  vorpd (%rsp), %xmm0, %xmm1
+  vxorpd %ymm2, %ymm3, %ymm4
+  pcmpeqb (%rsp), %xmm0
+  pcmpeqw %xmm1, %xmm2
+  pcmpeqd (%rsp), %xmm3
+  pcmpeqq %xmm4, %xmm5
+  pcmpgtb (%rsp), %xmm6
+  pcmpgtw %xmm7, %xmm8
+  pcmpgtd (%rsp), %xmm9
+  pcmpgtq %xmm10, %xmm11
+  vpcmpeqb (%rsp), %ymm0, %ymm1
+  vpcmpeqw %ymm2, %ymm3, %ymm4
+  vpcmpeqd (%rsp), %xmm5, %xmm6
+  vpcmpeqq %ymm7, %ymm8, %ymm9
+  vpcmpgtb (%rsp), %ymm10, %ymm11
+  vpcmpgtw %xmm0, %xmm1, %xmm2
+  vpcmpgtd (%rsp), %ymm3, %ymm4
+  vpcmpgtq %ymm5, %ymm6, %ymm7⸩ : List _root_.Directive
+-/
+#guard_msgs in
+#check ⸨prog|
+  movupd (%rsp), %xmm0
+  vmovupd %ymm1, 3(%rsp)
+  lddqu 1(%rsp), %xmm2
+  vlddqu 5(%rsp), %ymm3
+  movapd (%rsp), %xmm4
+  vmovapd 64(%rsp), %zmm5
+  movntps %xmm0, (%rsp)
+  movntpd %xmm1, 16(%rsp)
+  movntdq %xmm2, 32(%rsp)
+  movntdqa 48(%rsp), %xmm3
+  vmovntps %ymm4, (%rsp)
+  vmovntpd %zmm5, 64(%rsp)
+  vmovntdq %ymm6, 32(%rsp)
+  vmovntdqa 64(%rsp), %zmm7
+  por (%rsp), %xmm0
+  andps %xmm1, %xmm2
+  andnps (%rsp), %xmm3
+  orps %xmm4, %xmm5
+  xorps (%rsp), %xmm6
+  andpd %xmm7, %xmm8
+  andnpd (%rsp), %xmm9
+  orpd %xmm10, %xmm11
+  xorpd (%rsp), %xmm12
+  vandps (%rsp), %ymm0, %ymm1
+  vandnps %ymm2, %ymm3, %ymm4
+  vorps (%rsp), %zmm5, %zmm6
+  vxorps %xmm7, %xmm8, %xmm9
+  vandpd (%rsp), %ymm10, %ymm11
+  vandnpd %zmm12, %zmm13, %zmm14
+  vorpd (%rsp), %xmm0, %xmm1
+  vxorpd %ymm2, %ymm3, %ymm4
+  pcmpeqb (%rsp), %xmm0
+  pcmpeqw %xmm1, %xmm2
+  pcmpeqd (%rsp), %xmm3
+  pcmpeqq %xmm4, %xmm5
+  pcmpgtb (%rsp), %xmm6
+  pcmpgtw %xmm7, %xmm8
+  pcmpgtd (%rsp), %xmm9
+  pcmpgtq %xmm10, %xmm11
+  vpcmpeqb (%rsp), %ymm0, %ymm1
+  vpcmpeqw %ymm2, %ymm3, %ymm4
+  vpcmpeqd (%rsp), %xmm5, %xmm6
+  vpcmpeqq %ymm7, %ymm8, %ymm9
+  vpcmpgtb (%rsp), %ymm10, %ymm11
+  vpcmpgtw %xmm0, %xmm1, %xmm2
+  vpcmpgtd (%rsp), %ymm3, %ymm4
+  vpcmpgtq %ymm5, %ymm6, %ymm7
+⸩
+
+end simd_mov_logic_pcmp
+
 end Tests

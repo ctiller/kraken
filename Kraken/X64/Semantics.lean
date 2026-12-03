@@ -208,6 +208,10 @@ def BitVec.packedBinOp {w : Nat} (c : Nat) (op : BitVec c → BitVec c → BitVe
 termination_by w
 decreasing_by omega
 
+/-- Lane-wise comparison producing all ones where `cmp` holds and zero otherwise. -/
+def BitVec.packedCmp {w : Nat} (c : Nat) (cmp : BitVec c → BitVec c → Bool) (a b : BitVec w) : BitVec w :=
+  BitVec.packedBinOp c (fun x y => if cmp x y then BitVec.allOnes c else 0#c) a b
+
 /-- Lane `i` of `v`, cut into lanes of `c` bits from the least significant end. -/
 def BitVec.lane {w : Nat} (c i : Nat) (v : BitVec w) : BitVec c :=
   v.extractLsb' (c * i) c
@@ -1037,6 +1041,106 @@ match i with
     dst.interp s p (fun a s =>
     imm.interp p (fun imm =>
       s.setAvx dst (BitVec.ternaryLogic a b c (imm.toBitVec.take 8)) p next))))
+  -- Packed double-precision and non-temporal moves
+  | .movupd dst src => src.interp s p (fun val s => s.setAvxLegacy dst val p next)
+  | .vmovupd dst src => src.interp s p (fun val s => s.setAvx dst val p next)
+  | .lddqu dst src =>
+    src.interp s.regs p (fun addr =>
+      s.loadAvx (addr.zeroExtend _) w (fun val s => next (s.setAvxLegacyReg dst val)))
+  | .vlddqu dst src =>
+    src.interp s.regs p (fun addr =>
+      s.loadAvx (addr.zeroExtend _) w (fun val s => next (s.setAvxReg dst val)))
+  | .movapd dst src =>
+    src.interp s p (checkAlign := true)
+      (fun val s => s.setAvxLegacy dst val p (checkAlign := true) next)
+  | .vmovapd dst src =>
+    src.interp s p (checkAlign := true)
+      (fun val s => s.setAvx dst val p (checkAlign := true) next)
+  -- Per Intel SDM, `movnt*` and `vmovnt*` require vector-size alignment in both legacy and VEX/EVEX forms.
+  | .movntps dst src | .movntpd dst src | .movntdq dst src
+  | .vmovntps dst src | .vmovntpd dst src | .vmovntdq dst src =>
+    dst.interp s.regs p (fun addr =>
+      s.storeAvx (addr.zeroExtend _) (s.zmms.get src) next (checkAlign := true))
+  | .movntdqa dst src =>
+    src.interp s.regs p (fun addr =>
+      s.loadAvx (addr.zeroExtend _) w (fun val s => next (s.setAvxLegacyReg dst val)) (checkAlign := true))
+  | .vmovntdqa dst src =>
+    src.interp s.regs p (fun addr =>
+      s.loadAvx (addr.zeroExtend _) w (fun val s => next (s.setAvxReg dst val)) (checkAlign := true))
+  -- Bitwise vector logic
+  | .por dst src | .orps dst src | .orpd dst src =>
+    src.interp s p (checkAlign := true) (fun b s =>
+      next (s.setAvxLegacyReg dst (s.zmms.get dst ||| b)))
+  | .andps dst src | .andpd dst src =>
+    src.interp s p (checkAlign := true) (fun b s =>
+      next (s.setAvxLegacyReg dst (s.zmms.get dst &&& b)))
+  | .andnps dst src | .andnpd dst src =>
+    src.interp s p (checkAlign := true) (fun b s =>
+      next (s.setAvxLegacyReg dst (~~~(s.zmms.get dst) &&& b)))
+  | .xorps dst src | .xorpd dst src =>
+    src.interp s p (checkAlign := true) (fun b s =>
+      next (s.setAvxLegacyReg dst (s.zmms.get dst ^^^ b)))
+  | .vandps dst src1 src2 | .vandpd dst src1 src2 =>
+    src2.interp s p (fun b s =>
+      next (s.setAvxReg dst (s.zmms.get src1 &&& b)))
+  | .vandnps dst src1 src2 | .vandnpd dst src1 src2 =>
+    src2.interp s p (fun b s =>
+      next (s.setAvxReg dst (~~~(s.zmms.get src1) &&& b)))
+  | .vorps dst src1 src2 | .vorpd dst src1 src2 =>
+    src2.interp s p (fun b s =>
+      next (s.setAvxReg dst (s.zmms.get src1 ||| b)))
+  | .vxorps dst src1 src2 | .vxorpd dst src1 src2 =>
+    src2.interp s p (fun b s =>
+      next (s.setAvxReg dst (s.zmms.get src1 ^^^ b)))
+  -- Packed integer comparisons
+  | .pcmpeqb dst src =>
+    src.interp s p (checkAlign := true) (fun b s =>
+      next (s.setAvxLegacyReg dst (BitVec.packedCmp 8 (· == ·) (s.zmms.get dst) b)))
+  | .pcmpeqw dst src =>
+    src.interp s p (checkAlign := true) (fun b s =>
+      next (s.setAvxLegacyReg dst (BitVec.packedCmp 16 (· == ·) (s.zmms.get dst) b)))
+  | .pcmpeqd dst src =>
+    src.interp s p (checkAlign := true) (fun b s =>
+      next (s.setAvxLegacyReg dst (BitVec.packedCmp 32 (· == ·) (s.zmms.get dst) b)))
+  | .pcmpeqq dst src =>
+    src.interp s p (checkAlign := true) (fun b s =>
+      next (s.setAvxLegacyReg dst (BitVec.packedCmp 64 (· == ·) (s.zmms.get dst) b)))
+  | .pcmpgtb dst src =>
+    src.interp s p (checkAlign := true) (fun b s =>
+      next (s.setAvxLegacyReg dst (BitVec.packedCmp 8 (fun x y => y.slt x) (s.zmms.get dst) b)))
+  | .pcmpgtw dst src =>
+    src.interp s p (checkAlign := true) (fun b s =>
+      next (s.setAvxLegacyReg dst (BitVec.packedCmp 16 (fun x y => y.slt x) (s.zmms.get dst) b)))
+  | .pcmpgtd dst src =>
+    src.interp s p (checkAlign := true) (fun b s =>
+      next (s.setAvxLegacyReg dst (BitVec.packedCmp 32 (fun x y => y.slt x) (s.zmms.get dst) b)))
+  | .pcmpgtq dst src =>
+    src.interp s p (checkAlign := true) (fun b s =>
+      next (s.setAvxLegacyReg dst (BitVec.packedCmp 64 (fun x y => y.slt x) (s.zmms.get dst) b)))
+  | .vpcmpeqb dst src1 src2 =>
+    src2.interp s p (fun b s =>
+      next (s.setAvxReg dst (BitVec.packedCmp 8 (· == ·) (s.zmms.get src1) b)))
+  | .vpcmpeqw dst src1 src2 =>
+    src2.interp s p (fun b s =>
+      next (s.setAvxReg dst (BitVec.packedCmp 16 (· == ·) (s.zmms.get src1) b)))
+  | .vpcmpeqd dst src1 src2 =>
+    src2.interp s p (fun b s =>
+      next (s.setAvxReg dst (BitVec.packedCmp 32 (· == ·) (s.zmms.get src1) b)))
+  | .vpcmpeqq dst src1 src2 =>
+    src2.interp s p (fun b s =>
+      next (s.setAvxReg dst (BitVec.packedCmp 64 (· == ·) (s.zmms.get src1) b)))
+  | .vpcmpgtb dst src1 src2 =>
+    src2.interp s p (fun b s =>
+      next (s.setAvxReg dst (BitVec.packedCmp 8 (fun x y => y.slt x) (s.zmms.get src1) b)))
+  | .vpcmpgtw dst src1 src2 =>
+    src2.interp s p (fun b s =>
+      next (s.setAvxReg dst (BitVec.packedCmp 16 (fun x y => y.slt x) (s.zmms.get src1) b)))
+  | .vpcmpgtd dst src1 src2 =>
+    src2.interp s p (fun b s =>
+      next (s.setAvxReg dst (BitVec.packedCmp 32 (fun x y => y.slt x) (s.zmms.get src1) b)))
+  | .vpcmpgtq dst src1 src2 =>
+    src2.interp s p (fun b s =>
+      next (s.setAvxReg dst (BitVec.packedCmp 64 (fun x y => y.slt x) (s.zmms.get src1) b)))
 
 @[kstep]
 def Instr.interp
