@@ -1,4 +1,5 @@
 # Test: sha256msg1 adds to each word the mixing of the word after it
+# Requires: sha_ni
 
 # The stack should be dqword-aligned (so all m128 ops are OK)
 subq $0x20, %rsp

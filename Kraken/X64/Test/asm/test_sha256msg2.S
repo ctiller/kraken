@@ -1,4 +1,5 @@
 # Test: sha256msg2 finishes four schedule words, each new word feeding the one two places on
+# Requires: sha_ni
 
 # The stack should be dqword-aligned (so all m128 ops are OK)
 subq $0x20, %rsp

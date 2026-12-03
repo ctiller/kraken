@@ -1,4 +1,5 @@
 # Test: sha256rnds2 runs two SHA-256 rounds from the initial state
+# Requires: sha_ni
 
 # The stack should be dqword-aligned (so all m128 ops are OK)
 subq $0x30, %rsp

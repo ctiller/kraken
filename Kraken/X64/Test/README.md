@@ -28,11 +28,15 @@ Note: Always consult the [Intel SDM](https://intel.github.io/SDM/sdm.html) to id
 
 Under Intel SDE, or natively on a host with AVX-512F, the runner compares all of `zmm0` to `zmm31`; native execution on other hosts compares `ymm0` to `ymm15`.
 
-A test that needs AVX-512 says so on one of its comment lines:
+### Required CPU Features
+
+A test that needs optional CPU extensions (such as AVX-512F or SHA) declares them in its leading comments using their `/proc/cpuinfo` flag names:
 ```
 # Requires: avx512f
 ```
-On hosts without AVX-512F, native execution is skipped and the test still runs under Intel SDE (skipping altogether only with `--skip-sde`).
+Multiple features can be comma-separated (e.g. `# Requires: avx512f, sha_ni`), and `# Requires:` and `# Undefined flags:` may appear in any order before the first instruction. On hosts lacking a required feature, native execution is skipped and the test still runs under Intel SDE (skipping execution only with `--skip-sde`).
+
+Set `KRAKEN_CPU_FLAGS="sse2 ssse3 sse4_1 avx avx2 adx bmi2"` to override `/proc/cpuinfo` flags in both `asm_tests.py` and the fuzzer (`krakenrunner_x64 --generate` / `fuzz_x64.py`), which excludes instructions from extensions absent from the host via `optionalExtensions` in `KrakenRunnerX64.lean`.
 
 ## Running Tests
 

@@ -137,6 +137,47 @@ instance {w} : Gen (Operation w) := ⟨gen_ctors% Operation⟩
 instance {w} : Gen (AvxOperation w) := ⟨gen_ctors% AvxOperation⟩
 instance : Gen Instr := ⟨gen_ctors% Instr⟩
 
+/-- `as` extension names paired with the `/proc/cpuinfo` flag that advertises them, for optional
+extensions a host may lack. Extend this list when adding instructions from a new extension. -/
+def optionalExtensions : List (String × String) :=
+  [("sha", "sha_ni"), ("adx", "adx"), ("bmi2", "bmi2"),
+   ("avx2", "avx2"), ("avx", "avx"), ("sse4.1", "sse4_1"), ("ssse3", "ssse3")]
+
+def splitWords (s : String) : List String :=
+  (s.map fun c => if c.isWhitespace then ' ' else c).splitOn " " |>.filter (· ≠ "")
+
+def parseCpuinfoFlags (cpuinfo : String) : Option (List String) :=
+  cpuinfo.splitOn "\n" |>.findSome? fun line =>
+    match line.splitOn ":" with
+    | key :: val :: _ => if key.trimAscii.toString == "flags" then some (splitWords val) else none
+    | _ => none
+
+/-- The host's `/proc/cpuinfo` flags, overridable via `KRAKEN_CPU_FLAGS`. -/
+def hostFeatures : IO (List String) := do
+  if let some s ← IO.getEnv "KRAKEN_CPU_FLAGS" then return splitWords s
+  match parseCpuinfoFlags (← IO.FS.readFile "/proc/cpuinfo") with
+  | some flags => return flags
+  | none => throw (.userError "No 'flags' line found in /proc/cpuinfo")
+
+/-- Builds `-march` for `as`: APX and AVX-512 are always excluded, plus every `optionalExtensions`
+entry absent from `flags` so the fuzzer never emits instructions that raise `#UD` on the host. -/
+def buildAsMarch (flags : List String) : String :=
+  let missing := optionalExtensions.filterMap fun (ext, flag) =>
+    if flags.contains flag then none else some ext
+  "-march=+noapx_f+noavx512f" ++ String.join (missing.map (s!"+no{·}"))
+
+def asMarch : IO String :=
+  return buildAsMarch (← hostFeatures)
+
+#guard parseCpuinfoFlags "model\t: 1\nvmx flags\t: vnmi\nflags\t\t: sse2 avx sha_ni\n" ==
+  some ["sse2", "avx", "sha_ni"]
+#guard parseCpuinfoFlags "model\t: 1\n" == none
+#guard buildAsMarch (optionalExtensions.map (·.2)) == "-march=+noapx_f+noavx512f"
+#guard buildAsMarch ["sse2", "avx", "avx2"] ==
+  "-march=+noapx_f+noavx512f+nosha+noadx+nobmi2+nosse4.1+nossse3"
+#guard buildAsMarch ["sse2", "ssse3", "sse4_1", "avx", "avx2", "adx", "bmi2"] ==
+  "-march=+noapx_f+noavx512f+nosha"
+
 -- Loads a random 64-bit value into a register other than rsp, or sets up a string instruction.
 def genSeed : GenM String := do
   -- A pointer into the stack mapping, far enough from both ends for a short string, or a small count.
@@ -152,8 +193,6 @@ def genSeed : GenM String := do
   -- otherwise see only zeros.
   return s!"{movabs}\nmovq {r}, -16(%rsp)\nmovq {r}, -8(%rsp)\nmovups -16(%rsp), %xmm{← nextNat 16}"
 
--- APX is excluded because the hardware lacks it (e.g. `imul %edx, %r12d, %edi`), AVX-512 because
--- the harness only observes ymm0-15.
 def fuzzConfig : FuzzConfig MachineData StatusFlags StateSummary where
   initData := initData
   getStatus := (·.status)
@@ -166,7 +205,7 @@ def fuzzConfig : FuzzConfig MachineData StatusFlags StateSummary where
       { d with directive := fun s p h => evalEffects h false (d.directive.interp s p (fun s => .done ⟨s, p.upper⟩) (fun _ _ => .unimplemented "jump")) }
   summarize := summarize
   genInstr := Kraken.X64.ATT.instr <$> gen
-  runAssembler path := IO.Process.output { cmd := "as", args := #["-march=+noapx_f+noavx512f", "-o", "/dev/null", path.toString] }
+  runAssembler path := do IO.Process.output { cmd := "as", args := #[← asMarch, "-o", "/dev/null", path.toString] }
   genSeed := genSeed
   defineAllFlagsInstr := "addq %rax, %rax"
 

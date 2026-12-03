@@ -12,7 +12,7 @@ import tempfile
 import difflib
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Dict, List, Optional, Sequence, Set, Tuple
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent.parent.parent
 BIN_DIR = PROJECT_DIR / ".lake/build/bin"
@@ -24,7 +24,20 @@ NATIVE_X64 = platform.system() == "Linux" and platform.machine().lower() in ("x8
 REGS = ["rax", "rbx", "rcx", "rdx", "rsi", "rdi", "rsp", "rbp",
         "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15"]
 ZMMS = [f"zmm{i}" for i in range(32)]
-HAS_AVX512 = NATIVE_X64 and "avx512f" in Path("/proc/cpuinfo").read_text().split()
+def host_features() -> Set[str]:
+    """Host CPU feature flags from `/proc/cpuinfo`, overridable via `KRAKEN_CPU_FLAGS`."""
+    override = os.environ.get("KRAKEN_CPU_FLAGS")
+    if override is not None:
+        return set(override.split())
+    if not NATIVE_X64:
+        return set()
+    for line in Path("/proc/cpuinfo").read_text().splitlines():
+        key, sep, val = line.partition(":")
+        if sep and key.strip() == "flags":
+            return set(val.split())
+    raise RuntimeError("No 'flags' line found in /proc/cpuinfo")
+
+HOST_FEATURES = host_features()
 VECTOR_BYTES = 64
 # Maps each flag to its bit in the EFLAGS register.
 FLAG_MAP = {"cf": 0, "pf": 2, "af": 4, "zf": 6, "sf": 7, "df": 10, "of": 11}
@@ -208,17 +221,35 @@ def run_kraken(path: Path) -> Tuple[Optional[ExecutionState], Optional[str]]:
     except Exception as e:
         return None, f"Kraken Error: {e}"
 
-# Parse the preamble for flags to be masked out because they are left undefined by the test.
-def get_undefined_flags(path: Path) -> List[str]:
-    first_line = path.read_text().splitlines()[0]
-    # TODO String parsing is brittle, a structured format for test metadata would be more sustainable long term.
-    if first_line.startswith("# Undefined flags:"):
-        raw_flags = first_line.split(":", 1)[1]
-        return [f.strip() for f in raw_flags.split(",") if f.strip()]
-    return []
+# Parse leading `# Key: a, b, c` metadata lines before the first non-comment line.
+# TODO String parsing is brittle, a structured format for test metadata would be more sustainable long term.
+def get_metadata(path: Path, key: str) -> List[str]:
+    values: List[str] = []
+    prefix = f"# {key}:"
+    for line in path.read_text().splitlines():
+        stripped = line.strip()
+        if not stripped:
+            continue
+        if not stripped.startswith("#"):
+            break
+        if stripped.startswith(prefix):
+            raw = stripped.split(":", 1)[1]
+            values.extend(f.strip() for f in raw.split(",") if f.strip())
+    return values
 
-def requires_avx512(path: Path) -> bool:
-    return "# Requires: avx512f" in path.read_text().splitlines()
+def get_undefined_flags(path: Path) -> List[str]:
+    return get_metadata(path, "Undefined flags")
+
+FEATURE_NAME_RE = re.compile(r"[a-z0-9_]+")
+
+def get_required_features(path: Path) -> List[str]:
+    features = get_metadata(path, "Requires")
+    for f in features:
+        if not FEATURE_NAME_RE.fullmatch(f):
+            raise ValueError(
+                f"{path}: invalid # Requires: feature {f!r} (expected /proc/cpuinfo flag matching ^[a-z0-9_]+$)"
+            )
+    return features
 
 def compare_states(real: ExecutionState, kraken: ExecutionState, undefined_flags: List[str],
                    reference_name: str = "native") -> List[str]:
@@ -310,8 +341,9 @@ def test_roundtrip(asm_path: Path) -> Tuple[bool, str]:
 def test_file(path: Path) -> Tuple[bool, str]:
     print(f"{path.name:50}", end="", flush=True)
 
+    missing = list(dict.fromkeys(f for f in get_required_features(path) if f not in HOST_FEATURES))
     references = []
-    if HAS_AVX512 or not requires_avx512(path):
+    if not missing:
         references.append(("native", ()))
     if SDE_RUNNER:
         references.append(("SDE", (SDE_RUNNER, "-gnr", "--")))
@@ -328,8 +360,8 @@ def test_file(path: Path) -> Tuple[bool, str]:
         return False, kraken_err
 
     if not references:
-        print(f"[{Color.CYAN}SKIP{Color.RESET}] (needs AVX-512F or SDE)")
-        return True, ""
+        print(f"[{Color.CYAN}SKIP{Color.RESET}] (needs {', '.join(missing)} or SDE)")
+        return True, "skipped"
 
     undefined_flags = get_undefined_flags(path)
     try:
@@ -384,13 +416,19 @@ if __name__ == "__main__":
         sys.exit(1)
 
     errors = []
+    skipped = 0
     for f in files:
         success, report = test_file(f)
         if not success:
             errors.append((f.name, report))
+        elif report == "skipped":
+            skipped += 1
 
     print(f"\n{Color.BOLD}{'='*60}{Color.RESET}")
-    print(f"Result: {len(files) - len(errors)}/{len(files)} passed")
+    summary = f"Result: {len(files) - len(errors) - skipped}/{len(files) - skipped} passed"
+    if skipped:
+        summary += f", {skipped} skipped"
+    print(summary)
     print(f"{Color.BOLD}{'='*60}{Color.RESET}")
 
     if errors:
