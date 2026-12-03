@@ -616,6 +616,13 @@ private def delabStringOp (stem : String) (aw : Width) (w? : Option Width) (repE
     if rep then `(x64_instr| addr32 rep $op:x64_string_op) else `(x64_instr| addr32 $op:x64_string_op)
   | _, _ => failure
 
+/-- Delaborate a memory prefetch hint (`prefetcht0`, `prefetcht1`, `prefetcht2`, `prefetchnta`, `prefetchw`). -/
+private def delabPrefetchOp (op : TSyntax `x64_prefetch_op) (aw : Width) (w? : Option Width) :
+    X64DelabM (TSyntax `x64_instr) := do
+  unless w? == some .W64 do failure
+  let addr ← withNaryArg 1 (delabMem aw)
+  `(x64_instr| $op:x64_prefetch_op $addr:x64_mem)
+
 /-- Delaborate an `Operation w` inside `Instr.regular aw w op` into an `x64_instr`. -/
 private def delabOperation (aw : Width) (w? : Option Width) : X64DelabM (TSyntax `x64_instr) := do
   let sfx := widthSuffix w?
@@ -702,6 +709,14 @@ private def delabOperation (aw : Width) (w? : Option Width) : X64DelabM (TSyntax
     let dst ← withNaryArg 1 delabReg
     let src ← withNaryArg 2 (delabMem aw)
     `(x64_instr| $op:x64_lea_op $src:x64_mem, $dst:x64_reg)
+  -- Non-temporal integer store
+  | Operation.movnti _ _ _ =>
+    if let some w := w? then
+      unless w == .W32 || w == .W64 do failure
+    let op := mkSuffixed `x64_movnti_op "movnti" ""
+    let dst ← withNaryArg 1 (delabMem aw)
+    let src ← withNaryArg 2 delabReg
+    `(x64_instr| $op:x64_movnti_op $src:x64_reg, $dst:x64_mem)
   -- Shifts, rotates & byte swap
   | Operation.shl  _ _ _ => delabShiftOp "shl" aw w?
   | Operation.shr  _ _ _ => delabShiftOp "shr" aw w?
@@ -774,6 +789,34 @@ private def delabOperation (aw : Width) (w? : Option Width) : X64DelabM (TSyntax
       let padStx := Syntax.mkNumLit (toString pad)
       `(x64_instr| .align $alignStx:num, $padStx:num)
     | _ => failure
+  | Operation.nopm _ _ =>
+    let op ← match w? with
+      | some .W16 => `(x64_nopm_op| nopw)
+      | some .W32 => `(x64_nopm_op| nopl)
+      | some .W64 => `(x64_nopm_op| nopq)
+      | _         => failure
+    let rm ← withNaryArg 1 (delabRegOrMemOperand aw)
+    `(x64_instr| $op:x64_nopm_op $rm:x64_operand)
+  | Operation.pause _ =>
+    unless w? == some .W64 do failure
+    `(x64_instr| pause)
+  | Operation.lfence _ =>
+    unless w? == some .W64 do failure
+    `(x64_instr| lfence)
+  | Operation.mfence _ =>
+    unless w? == some .W64 do failure
+    `(x64_instr| mfence)
+  | Operation.sfence _ =>
+    unless w? == some .W64 do failure
+    `(x64_instr| sfence)
+  | Operation.endbr64 _ =>
+    unless w? == some .W64 do failure
+    `(x64_instr| endbr64)
+  | Operation.prefetcht0 _ _  => delabPrefetchOp (← `(x64_prefetch_op| prefetcht0))  aw w?
+  | Operation.prefetcht1 _ _  => delabPrefetchOp (← `(x64_prefetch_op| prefetcht1))  aw w?
+  | Operation.prefetcht2 _ _  => delabPrefetchOp (← `(x64_prefetch_op| prefetcht2))  aw w?
+  | Operation.prefetchnta _ _ => delabPrefetchOp (← `(x64_prefetch_op| prefetchnta)) aw w?
+  | Operation.prefetchw _ _   => delabPrefetchOp (← `(x64_prefetch_op| prefetchw))   aw w?
   | _ => failure
 
 private def avxOperandDeterminesWidth (stx : TSyntax `x64_avx_operand) : Bool :=

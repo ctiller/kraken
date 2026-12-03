@@ -621,6 +621,24 @@ def elabShdOp : String → TermElabM Expr
   | "shrd" => pure (mkConst ``Operation.shrd)
   | stem   => throwError "invalid double-precision shift mnemonic '{stem}'"
 
+/-- The operand width of a multi-byte NOP mnemonic (`nopw`, `nopl`, `nopq`). -/
+def evalNopmWidth (stx : TSyntax `x64_nopm_op) : TermElabM Width := withRef stx do
+  match stx with
+  | `(x64_nopm_op| nopw) => pure .W16
+  | `(x64_nopm_op| nopl) => pure .W32
+  | `(x64_nopm_op| nopq) => pure .W64
+  | _                    => throwError "invalid multi-byte nop mnemonic"
+
+/-- The `Operation` constructor of an `x64_prefetch_op`. -/
+def elabPrefetchOp (stx : TSyntax `x64_prefetch_op) : TermElabM Expr := withRef stx do
+  match stx with
+  | `(x64_prefetch_op| prefetcht0)  => pure (mkConst ``Operation.prefetcht0)
+  | `(x64_prefetch_op| prefetcht1)  => pure (mkConst ``Operation.prefetcht1)
+  | `(x64_prefetch_op| prefetcht2)  => pure (mkConst ``Operation.prefetcht2)
+  | `(x64_prefetch_op| prefetchnta) => pure (mkConst ``Operation.prefetchnta)
+  | `(x64_prefetch_op| prefetchw)   => pure (mkConst ``Operation.prefetchw)
+  | _                               => throwError "invalid prefetch mnemonic"
+
 -- ============================================================================
 -- Instruction Elaboration
 -- ============================================================================
@@ -723,6 +741,16 @@ def elabInstr (stx : TSyntax `x64_instr) : TermElabM Expr := withRef stx do
       let src ← elabMem m
       let dst ← elabReg dst
       mkAppWidth mk #[dst, src]
+  | `(x64_instr| $op:x64_movnti_op $src:x64_reg, $dst:x64_mem) =>
+    let width? ← evalSuffixWidth? op
+    mkRegularInstr (width? := width?) do
+      let src ← elabReg src
+      let w ← instantiateMVars (← getOperandWidth)
+      if let some wVal := evalWidth? w then
+        unless wVal == .W32 || wVal == .W64 do
+          throwError "movnti requires a 32-bit or 64-bit register, got {wVal}"
+      let dst ← elabMem dst
+      mkAppWidth (mkConst ``Operation.movnti) #[dst, src]
   | `(x64_instr| $op:x64_avx_op $src:x64_avx_operand, $dst:x64_avx_operand) =>
     mkAvxInstr do
       let mk ← elabAvxOp op
@@ -844,6 +872,21 @@ def elabInstr (stx : TSyntax `x64_instr) : TermElabM Expr := withRef stx do
   | `(x64_instr| nop) =>
     mkClosedInstr (.nop 1)
   | `(x64_instr| nop $sz:num) => mkClosedInstr (.nop sz.getNat)
+  | `(x64_instr| $op:x64_nopm_op $rm:x64_operand) =>
+    let w ← evalNopmWidth op
+    mkRegularInstr (width? := some w) do
+      let rm ← elabRegOrMemOperand rm
+      mkAppWidth (mkConst ``Operation.nopm) #[rm]
+  | `(x64_instr| pause)   => mkClosedInstr .pause
+  | `(x64_instr| lfence)  => mkClosedInstr .lfence
+  | `(x64_instr| mfence)  => mkClosedInstr .mfence
+  | `(x64_instr| sfence)  => mkClosedInstr .sfence
+  | `(x64_instr| endbr64) => mkClosedInstr .endbr64
+  | `(x64_instr| $op:x64_prefetch_op $m:x64_mem) =>
+    mkRegularInstr (width? := some .W64) do
+      let mk ← elabPrefetchOp op
+      let addr ← elabMem m
+      mkAppWidth mk #[addr]
   | `(x64_instr| $op:x64_jcc_op $lbl:x64_ident) =>
     mkRegularInstr (width? := some .W64) do
       let mk := mkConst ``Operation.jcc

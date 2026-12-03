@@ -35,7 +35,9 @@ def corpus : List String := [
   "movb $1, (%eax)", "movl %eax, 4(%r8d,%r9d,2)", "movq (%rax,%rbx), %rcx",
   "movq 8(%rip), %rax", "movsx %al, %ecx", "movzx %bx, %rdx", "movsbq %al, %rax",
   "movzwl %cx, %edx", "movsbl (%rsp), %ecx", "movzwq 8(%rax), %rdx", "movslq (%rax), %rbx",
-  "movsxd %eax, %rbx", "pushq %rbx", "pushq $7", "pushw (%rsp)", "popq %rax", "popq 8(%rsp)",
+  "movsxd %eax, %rbx", "movnti %eax, (%rsp)", "movnti %rax, -16(%rbp,%rcx,8)",
+  "movntil %ebx, 8(%rsp)", "movntiq %rdx, 24(%rsp)", "movnti %eax, (%esp)",
+  "pushq %rbx", "pushq $7", "pushw (%rsp)", "popq %rax", "popq 8(%rsp)",
   "sete %al", "setnz 3(%rsp)", "setb %dh", "setae %bl", "seta %cl", "setbe %al",
   "setl %al", "setle %al", "seto %al", "setno %al", "sets %al", "setns %al",
   "setp %al", "setnp %al", "setge %al", "setg %al",
@@ -64,6 +66,12 @@ def corpus : List String := [
   "foo:\n  jmp foo", "je foo", "jne .L1", "jb foo", "jae foo", "ja foo", "jbe foo",
   "jl foo", "jle foo", "call foo", "call %rax", "jmp %rax",
   "jmp 8(%rax)", "call (%rsp)", "ret", "nop", "nop 5", ".align 16", ".align 16, 0x90",
+  "nopw %ax", "nopl %eax", "nopq %rax", "nopw (%rax)", "nopl 8(%rsp)", "nopq -16(%rbp,%rcx,8)",
+  "nopw (%eax)", "nopl 4(%r8d,%r9d,2)", "nopq (%esp)",
+  -- hints and fences
+  "pause", "lfence", "mfence", "sfence", "endbr64",
+  "prefetcht0 (%rsp)", "prefetcht1 8(%rsp)", "prefetcht2 -16(%rbp,%rcx,8)",
+  "prefetchnta (%eax)", "prefetchw 4(%r8d,%r9d,2)", "prefetcht0 sym(%rip)",
   "a:\nb: ret\n\nc:",
   -- AVX
   "movups %xmm0, %xmm1", "vmovups (%rsp), %ymm2", "vmovups %zmm31, 64(%rsp)",
@@ -118,6 +126,8 @@ run_meta do
 run_meta do
   let p ← Meta.parse "movq %rax, -16(%rbp,%rcx,8)\nfoo: imul $3, 8(%eax), %ebx\njne foo\nnop"
   assert! toATT p == "movq %rax, -16(%rbp,%rcx,8)\nfoo:\nimull $3, 8(%eax), %ebx\njne foo\nnop"
+  let q ← Meta.parse "movntil %ebx, 8(%rsp)\nmovntiq %rdx, 24(%rsp)"
+  assert! toATT q == "movnti %ebx, 8(%rsp)\nmovnti %rdx, 24(%rsp)"
 
 -- Every program in the hardware test corpus round-trips.
 run_meta do

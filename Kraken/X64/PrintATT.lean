@@ -76,6 +76,7 @@ def operation {w} (aw : Width) (op : Operation w) : String :=
   | .movzx (w' := w') d x@(.mem _) => s!"movz{suffix w'}{s} {rm aw x}, {rm aw d}"
   | .movsx d x => s!"movsx {rm aw x}, {rm aw d}"
   | .movzx d x => s!"movzx {rm aw x}, {rm aw d}"
+  | .movnti d x => s!"movnti {reg x}, {addr aw d}"
   | .push x => one "push" (operand aw x)
   | .pop d => one "pop" (rm aw d)
   | .movs rep => s!"{stringPrefix aw rep}movs{s}"
@@ -123,6 +124,17 @@ def operation {w} (aw : Width) (op : Operation w) : String :=
   | .nop n => s!"nop {n}"
   | .nopalign a none => s!".align {a}"
   | .nopalign a (some p) => s!".align {a}, {p}"
+  | .nopm x => one "nop" (rm aw x)
+  | .pause => "pause"
+  | .lfence => "lfence"
+  | .mfence => "mfence"
+  | .sfence => "sfence"
+  | .endbr64 => "endbr64"
+  | .prefetcht0 a => s!"prefetcht0 {addr aw a}"
+  | .prefetcht1 a => s!"prefetcht1 {addr aw a}"
+  | .prefetcht2 a => s!"prefetcht2 {addr aw a}"
+  | .prefetchnta a => s!"prefetchnta {addr aw a}"
+  | .prefetchw a => s!"prefetchw {addr aw a}"
 
 def avxOperation {w} (aw : Width) (op : AvxOperation w) : String :=
   let two (mn : String) {w} (d x : AvxRegOrMem w) := s!"{mn} {avxRm aw x}, {avxRm aw d}"

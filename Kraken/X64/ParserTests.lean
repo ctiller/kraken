@@ -1018,4 +1018,145 @@ info: ⸨prog|
 
 end sse_and_vex
 
+section hints_nopm_movnti
+
+run_meta do
+  assert! ← [
+    ⸨prog|
+pause
+lfence
+mfence
+sfence
+endbr64
+⸩,
+    ⸨prog|
+prefetcht0 (%rsp)
+prefetcht1 8(%rsp)
+prefetcht2 -16(%rbp, %rcx, 8)
+prefetchnta (%eax)
+prefetchw 4(%r8d, %r9d, 2)
+⸩,
+    ⸨prog|
+nopw %ax
+nopl %eax
+nopq %rax
+nopw (%rax)
+nopl 8(%rsp)
+nopq -16(%rbp, %rcx, 8)
+nopw (%eax)
+nopl 4(%r8d, %r9d, 2)
+nopq (%esp)
+⸩,
+    ⸨prog|
+movnti %eax, (%rsp)
+movntil %ebx, 8(%rsp)
+movnti %rcx, 16(%rsp)
+movntiq %rdx, -16(%rbp, %rcx, 8)
+movnti %eax, (%esp)
+movntiq %rax, 4(%r8d, %r9d, 2)
+⸩
+  ].allM agreesWithCombinatorParser
+
+/--
+info: ⸨prog|
+  pause
+  lfence
+  mfence
+  sfence
+  endbr64
+  prefetcht0 (%rsp)
+  prefetcht1 8(%rsp)
+  prefetcht2 -16(%rbp, %rcx, 8)
+  prefetchnta (%eax)
+  prefetchw (%ebx)
+  nopw %ax
+  nopl %eax
+  nopq %rax
+  nopw (%rax)
+  nopl (%eax)
+  nopq 8(%rsp)
+  movnti %eax, (%rsp)
+  movnti %ebx, 8(%rsp)
+  movnti %rcx, 16(%rsp)
+  movnti %rdx, 24(%rsp)
+  movnti %eax, (%esp)⸩ : List _root_.Directive
+-/
+#guard_msgs in
+#check ⸨prog|
+  pause
+  lfence
+  mfence
+  sfence
+  endbr64
+  prefetcht0 (%rsp)
+  prefetcht1 8(%rsp)
+  prefetcht2 -16(%rbp, %rcx, 8)
+  prefetchnta (%eax)
+  prefetchw (%ebx)
+  nopw %ax
+  nopl %eax
+  nopq %rax
+  nopw (%rax)
+  nopl (%eax)
+  nopq 8(%rsp)
+  movnti %eax, (%rsp)
+  movntil %ebx, 8(%rsp)
+  movnti %rcx, 16(%rsp)
+  movntiq %rdx, 24(%rsp)
+  movnti %eax, (%esp)
+⸩
+
+#guard ⸨instr| pause ⸩ = Instr.regular .W64 .W64 .pause
+#guard ⸨instr| prefetcht0 (%eax) ⸩ = Instr.regular .W32 .W64 (.prefetcht0 ⟨some (.reg .rax), none, .int64 0⟩)
+#guard ⸨instr| nopw (%eax) ⸩ = Instr.regular .W32 .W16 (.nopm (.mem ⟨some (.reg .rax), none, .int64 0⟩))
+#guard ⸨instr| nopl %eax ⸩ = Instr.regular .W64 .W32 (.nopm (.reg .eax))
+#guard ⸨instr| movntil %eax, (%esp) ⸩ = Instr.regular .W32 .W32 (.movnti ⟨some (.reg .rsp), none, .int64 0⟩ .eax)
+#guard ⸨instr| movntiq %rax, (%rsp) ⸩ = Instr.regular .W64 .W64 (.movnti ⟨some (.reg .rsp), none, .int64 0⟩ .rax)
+
+/-- error: type error: w16 != w32 -/
+#guard_msgs in
+#check ⸨prog| nopw %eax ⸩
+
+/-- error: expected register or memory operand, got $ -/
+#guard_msgs in
+#check ⸨prog| nopl $1 ⸩
+
+/-- error: type error: w32 != w64 -/
+#guard_msgs in
+#check ⸨prog| movntil %rax, (%rsp) ⸩
+
+/-- error: type error: w64 != w32 -/
+#guard_msgs in
+#check ⸨prog| movntiq %eax, (%rsp) ⸩
+
+/-- error: movnti requires a 32-bit or 64-bit register, got w8 -/
+#guard_msgs in
+#check ⸨prog| movnti %al, (%rsp) ⸩
+
+/-- error: movnti requires a 32-bit or 64-bit register, got w16 -/
+#guard_msgs in
+#check ⸨prog| movnti %ax, (%rsp) ⸩
+
+/--
+info: ⸨prog|
+  movnti %❰r❱, (%rsp)⸩ : List _root_.Directive
+-/
+#guard_msgs in
+variable {w : Width} (r : Reg w) in
+#check ⸨prog| movnti %❰r❱, (%rsp) ⸩
+
+/--
+info: regular Width.W64 Width.W16 (Operation.movnti (⸨mem| (%rsp) ⸩) ax) : Instr
+-/
+#guard_msgs in
+#check (Instr.regular .W64 .W16 (.movnti ⟨some (.reg .rsp), none, .int64 0⟩ .ax) : Instr)
+
+/--
+info: regular Width.W64 Width.W8 (Operation.movnti (⸨mem| (%rsp) ⸩) al) : Instr
+-/
+#guard_msgs in
+#check (Instr.regular .W64 .W8 (.movnti ⟨some (.reg .rsp), none, .int64 0⟩ .al) : Instr)
+
+end hints_nopm_movnti
+
 end Tests

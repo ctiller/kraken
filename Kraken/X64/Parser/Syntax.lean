@@ -306,6 +306,33 @@ declare_syntax_cat x64_lea_op (behavior := both)
 /-- Load effective address (`dst ← addr(src)`). -/
 syntax_affixed (suffixes := bwlq) "lea" : x64_lea_op
 
+/-- Non-temporal integer store (`movnti*`) mnemonics taking `(src : Reg, dst : Mem)`. -/
+declare_syntax_cat x64_movnti_op (behavior := both)
+/-- Store doubleword or quadword using non-temporal hint. -/
+syntax_affixed (suffixes := lq) "movnti" : x64_movnti_op
+
+/-- Multi-byte NOP (`nopw`, `nopl`, `nopq`) mnemonics taking a register or memory operand. -/
+declare_syntax_cat x64_nopm_op (behavior := both)
+/-- 16-bit multi-byte NOP. -/
+syntax &"nopw" : x64_nopm_op
+/-- 32-bit multi-byte NOP. -/
+syntax &"nopl" : x64_nopm_op
+/-- 64-bit multi-byte NOP. -/
+syntax &"nopq" : x64_nopm_op
+
+/-- Memory prefetch hint mnemonics taking a memory operand. -/
+declare_syntax_cat x64_prefetch_op (behavior := both)
+/-- Prefetch data into all cache levels. -/
+syntax &"prefetcht0"  : x64_prefetch_op
+/-- Prefetch data into L2 and higher caches. -/
+syntax &"prefetcht1"  : x64_prefetch_op
+/-- Prefetch data into L3 / L2 and higher caches. -/
+syntax &"prefetcht2"  : x64_prefetch_op
+/-- Prefetch data using non-temporal access hint. -/
+syntax &"prefetchnta" : x64_prefetch_op
+/-- Prefetch data into cache in anticipation of a write. -/
+syntax &"prefetchw"   : x64_prefetch_op
+
 /-- AVX/SSE 2-operand vector instruction mnemonics (`src, dst`). -/
 declare_syntax_cat x64_avx_op (behavior := both)
 /-- Move unaligned packed values. -/
@@ -436,6 +463,7 @@ syntax withPosition(&"movsx" ppSpace lineEq x64_reg ", " lineEq x64_reg) : x64_i
 syntax withPosition(&"movzx" ppSpace lineEq x64_reg ", " lineEq x64_reg) : x64_instr
 syntax withPosition(x64_ext_mov_op ppSpace lineEq x64_operand ", " lineEq x64_reg) : x64_instr
 syntax withPosition(x64_lea_op ppSpace lineEq x64_mem ", " lineEq x64_reg) : x64_instr
+syntax withPosition(x64_movnti_op ppSpace lineEq x64_reg ", " lineEq x64_mem) : x64_instr
 syntax withPosition(x64_avx_op ppSpace lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
 syntax withPosition(&"sha256rnds2" ppSpace lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
 syntax withPosition(&"sha256rnds2" ppSpace lineEq x64_avx_reg ", "  x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
@@ -467,6 +495,13 @@ syntax withPosition(&"jmp"   ppSpace lineEq x64_operand) : x64_instr
 syntax withPosition(&"jmpq"  ppSpace lineEq x64_operand) : x64_instr
 syntax &"nop" : x64_instr
 syntax withPosition(&"nop" ppSpace lineEq num) : x64_instr
+syntax withPosition(x64_nopm_op ppSpace lineEq x64_operand) : x64_instr
+syntax &"pause"   : x64_instr
+syntax &"lfence"  : x64_instr
+syntax &"mfence"  : x64_instr
+syntax &"sfence"  : x64_instr
+syntax &"endbr64" : x64_instr
+syntax withPosition(x64_prefetch_op ppSpace lineEq x64_mem) : x64_instr
 syntax withPosition(x64_jcc_op ppSpace lineEq x64_ident) : x64_instr
 
 /-- X64 directive (label declaration, instruction, data word, or Lean term antiquotation). -/

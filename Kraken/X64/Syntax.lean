@@ -191,6 +191,7 @@ inductive Operation (w : Width)
   | mov (_ : Dst w) (src : Operand w)
   | movsx {w'} (_ : Dst w) (src : RegOrMem w') -- {_ : w'.bits < w.bits ∧ w'.bits < 32}
   | movzx {w'} (_ : Dst w) (src : RegOrMem w') -- {_ : w'.bits < w.bits ∧ w'.bits < 32}
+  | movnti (_ : AddrExpr) (src : Reg w) -- (_ : w = .W32 ∨ w = .W64)
   | push (src : Operand w)
   | pop  (_ : Dst w)
   | setcc (_ : CondCode) (_ : Dst w) -- {_ : w = .W8}
@@ -244,6 +245,18 @@ inductive Operation (w : Width)
   -- TODO: optiona third argument, with the caveat that `.align 16,,0` is valid
   -- syntax
   | nopalign (alignment : Nat) (pad : Option Nat)
+  | nopm (_ : RegOrMem w)
+  -- Hints and fences
+  | pause
+  | lfence
+  | mfence
+  | sfence
+  | endbr64
+  | prefetcht0 (_ : AddrExpr)
+  | prefetcht1 (_ : AddrExpr)
+  | prefetcht2 (_ : AddrExpr)
+  | prefetchnta (_ : AddrExpr)
+  | prefetchw (_ : AddrExpr)
   deriving Repr, DecidableEq, Hashable, Lean.ToExpr
 
 -- The non-v* variants take SSE registers only.

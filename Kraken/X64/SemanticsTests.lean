@@ -79,3 +79,44 @@ private def busy : MachineData :=
     Operation.interp (w := .W64) (.jcc .z "missing_target") ⟨0, 2⟩ { s with status := { s.status with zf := true } } (fun st => .done ⟨st, 2⟩) (fun a st => .done ⟨st, a⟩)) with
   | .resolve_label l _ => l == "missing_target"
   | _ => false
+
+/-! Fences, prefetches, and multi-byte NOPs perform no memory accesses and leave state unchanged. -/
+
+private def unmappedAddr : AddrExpr := ⟨none, none, .int64 0⟩
+
+#guard (letI : AddressSize := ⟨.W64⟩
+  let noAccess (op : Operation .W64) : Bool :=
+    accessChecks (op.interp ⟨0, 1⟩ busy (fun s => .done ⟨s, 1⟩) (fun _ _ => .unimplemented "jump")) ==
+      some ([], []) &&
+    runOp op busy == some busy
+  [.pause, .lfence, .mfence, .sfence, .endbr64,
+   .prefetcht0 unmappedAddr, .prefetcht1 unmappedAddr, .prefetcht2 unmappedAddr,
+   .prefetchnta unmappedAddr, .prefetchw unmappedAddr,
+   .nopm (.mem unmappedAddr), .nopm (.reg .rax)].all noAccess)
+
+/-! `movnti` checks write access at its operand width and leaves registers and flags unchanged. -/
+
+private partial def execEffects : Effects → Option MachineData
+  | .done st => some st.data
+  | .require_read_access _ ok | .require_write_access _ ok => execEffects (ok ())
+  | _ => none
+
+#guard (letI : AddressSize := ⟨.W64⟩
+  let addr : AddrExpr := ⟨none, none, .int64 0x1000⟩
+  let busyDf : MachineData := { busy with df := true }
+  let eff32 := Operation.interp (w := .W32) (.movnti addr .eax) ⟨0, 1⟩ busyDf
+    (fun st => .done ⟨st, 1⟩) (fun _ _ => .unimplemented "jump")
+  let eff64 := Operation.interp (w := .W64) (.movnti addr .rax) ⟨0, 1⟩ busyDf
+    (fun st => .done ⟨st, 1⟩) (fun _ _ => .unimplemented "jump")
+  accessChecks eff32 == some ([], [(0x1000, 0x1004)]) &&
+  accessChecks eff64 == some ([], [(0x1000, 0x1008)]) &&
+  execEffects eff32 == some { busyDf with dmem := Mem.storeInt busyDf.dmem 0x1000 4 7 } &&
+  execEffects eff64 == some { busyDf with dmem := Mem.storeInt busyDf.dmem 0x1000 8 7 })
+
+#guard (letI : AddressSize := ⟨.W32⟩
+  let s32 : MachineData := { s with regs := { rax := 0x0000000100001000, rbx := 0x1122334455667788 } }
+  let addr : AddrExpr := ⟨some (.reg .rax), none, .int64 0⟩
+  let eff := Operation.interp (w := .W32) (.movnti addr .ebx) ⟨0, 1⟩ s32
+    (fun st => .done ⟨st, 1⟩) (fun _ _ => .unimplemented "jump")
+  accessChecks eff == some ([], [(0x1000, 0x1004)]) &&
+  execEffects eff == some { s32 with dmem := Mem.storeInt s32.dmem 0x1000 4 0x55667788 })

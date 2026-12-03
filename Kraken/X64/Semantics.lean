@@ -651,6 +651,8 @@ set_option maxHeartbeats 1000000
   | .mov dst src => src.interp s p (fun val s => s.set dst val p next)
   | .movsx dst src => src.interp s p (fun val s => s.set dst (val.signExtend _) p next)
   | .movzx dst src => src.interp s p (fun val s => s.set dst (val.zeroExtend _) p next)
+  | .movnti dst src =>
+    dst.interp s.regs p (fun addr => s.store (addr.zeroExtend _) (s.regs.get src) next)
   | .push src =>
     src.interp s p (fun v s =>
     let rsp := s.regs.get64 .rsp - w.bytesv
@@ -944,7 +946,10 @@ set_option maxHeartbeats 1000000
     jmp (.ofBitVec ra) { s with regs := s.regs.set64 .rsp (rsp + 8) })
   | .cld => next { s with df := false }
   | .std => next { s with df := true }
-  | nop _ | nopalign _ _ => next s
+  -- Per Intel SDM, multi-byte NOP, fences, and prefetches do not access memory or fault.
+  | .nop _ | .nopalign _ _ | .nopm _
+  | .pause | .lfence | .mfence | .sfence | .endbr64
+  | .prefetcht0 _ | .prefetcht1 _ | .prefetcht2 _ | .prefetchnta _ | .prefetchw _ => next s
 
 -- AVX Operations Interpreter
 def AvxOperation.interp [address_size : AddressSize]
