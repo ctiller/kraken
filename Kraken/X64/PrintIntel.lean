@@ -195,12 +195,41 @@ instance {w} : ToString (Operation w) where toString op := op.toStr
 /-- The mnemonic of a move between a vector register and 32 or 64 bits elsewhere. -/
 def vmovName (n : Width) : String := if n == .W32 then "vmovd" else "vmovq"
 
-def AvxOperation.toStr {w} (op : AvxOperation w) (addr_w : Width := .W64) : String := match op with
-  | .movups dst src => s!"movups {dst.toStr addr_w}, {src.toStr addr_w}"
-  | .vmovups dst src => s!"vmovups {dst.toStr addr_w}, {src.toStr addr_w}"
-  | .movaps dst src => s!"movaps {dst.toStr addr_w}, {src.toStr addr_w}"
-  | .subps dst src => s!"subps {dst.toStr addr_w}, {src.toStr addr_w}"
-  | .addps dst src => s!"addps {dst.toStr addr_w}, {src.toStr addr_w}"
+def AvxOperation.toStr {w} (op : AvxOperation w) (addr_w : Width := .W64) : String :=
+  let two (mn : String) (dst src : AvxRegOrMem w) := s!"{mn} {dst.toStr addr_w}, {src.toStr addr_w}"
+  let three (mn : String) (dst a b : AvxRegOrMem w) := s!"{mn} {dst.toStr addr_w}, {a.toStr addr_w}, {b.toStr addr_w}"
+  match op with
+  | .movups dst src => two "movups" dst src
+  | .vmovups dst src => two "vmovups" dst src
+  | .movaps dst src => two "movaps" dst src
+  | .subps dst src => two "subps" dst src
+  | .addps dst src => two "addps" dst src
+  | .addpd dst src => two "addpd" dst src
+  | .subpd dst src => two "subpd" dst src
+  | .mulps dst src => two "mulps" dst src
+  | .mulpd dst src => two "mulpd" dst src
+  | .divps dst src => two "divps" dst src
+  | .divpd dst src => two "divpd" dst src
+  | .minps dst src => two "minps" dst src
+  | .minpd dst src => two "minpd" dst src
+  | .maxps dst src => two "maxps" dst src
+  | .maxpd dst src => two "maxpd" dst src
+  | .sqrtps dst src => two "sqrtps" dst src
+  | .sqrtpd dst src => two "sqrtpd" dst src
+  | .vaddps dst a b => three "vaddps" dst a b
+  | .vaddpd dst a b => three "vaddpd" dst a b
+  | .vsubps dst a b => three "vsubps" dst a b
+  | .vsubpd dst a b => three "vsubpd" dst a b
+  | .vmulps dst a b => three "vmulps" dst a b
+  | .vmulpd dst a b => three "vmulpd" dst a b
+  | .vdivps dst a b => three "vdivps" dst a b
+  | .vdivpd dst a b => three "vdivpd" dst a b
+  | .vminps dst a b => three "vminps" dst a b
+  | .vminpd dst a b => three "vminpd" dst a b
+  | .vmaxps dst a b => three "vmaxps" dst a b
+  | .vmaxpd dst a b => three "vmaxpd" dst a b
+  | .vsqrtps dst src => two "vsqrtps" dst src
+  | .vsqrtpd dst src => two "vsqrtpd" dst src
   | .movdqu dst src => s!"movdqu {dst.toStr addr_w}, {src.toStr addr_w}"
   | .movdqa dst src => s!"movdqa {dst.toStr addr_w}, {src.toStr addr_w}"
   | .paddd dst src => s!"paddd {dst.toStr addr_w}, {src.toStr addr_w}"
@@ -218,7 +247,7 @@ def AvxOperation.toStr {w} (op : AvxOperation w) (addr_w : Width := .W64) : Stri
   | .sha256msg2 dst src => s!"sha256msg2 {dst.toStr addr_w}, {src.toStr addr_w}"
   | .vmovdqu32 dst src => s!"vmovdqu32 {dst.toStr addr_w}, {src.toStr addr_w}"
   | .vmovdqa32 dst src => s!"vmovdqa32 {dst.toStr addr_w}, {src.toStr addr_w}"
-  | .vpaddd dst a b => s!"vpaddd {dst.toStr addr_w}, {a.toStr addr_w}, {b.toStr addr_w}"
+  | .vpaddd dst a b => three "vpaddd" dst a b
   | .vprord dst src imm => s!"vprord {dst.toStr addr_w}, {src.toStr addr_w}, {imm}"
   | .vpsrld dst src imm => s!"vpsrld {dst.toStr addr_w}, {src.toStr addr_w}, {imm}"
   | .vpternlogd dst b c imm => s!"vpternlogd {dst.toStr addr_w}, {b.toStr addr_w}, {c.toStr addr_w}, {imm}"

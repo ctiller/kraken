@@ -963,6 +963,36 @@ vprord $7, %zmm7, %zmm8
 vpsrld $3, %xmm9, %xmm10
 vpternlogd $0xca, %zmm11, %zmm12, %zmm13
 vpternlogd $0x96, 64(%rsp), %zmm14, %zmm31
+⸩,
+    ⸨prog|
+addpd (%rax), %xmm0
+subpd %xmm1, %xmm2
+mulps (%rsp), %xmm3
+mulpd %xmm4, %xmm5
+divps %xmm6, %xmm7
+divpd (%rsp), %xmm8
+minps %xmm9, %xmm10
+minpd (%rax), %xmm11
+maxps %xmm12, %xmm13
+maxpd %xmm14, %xmm15
+sqrtps (%rsp), %xmm0
+sqrtpd %xmm1, %xmm2
+⸩,
+    ⸨prog|
+vaddps %xmm0, %xmm1, %xmm2
+vaddpd (%rsp), %ymm3, %ymm4
+vsubps %zmm5, %zmm6, %zmm7
+vsubpd %xmm8, %xmm9, %xmm10
+vmulps (%rax), %ymm11, %ymm12
+vmulpd %zmm13, %zmm14, %zmm15
+vdivps %xmm0, %xmm1, %xmm2
+vdivpd (%rsp), %ymm3, %ymm4
+vminps %zmm5, %zmm6, %zmm7
+vminpd %xmm8, %xmm9, %xmm10
+vmaxps (%rax), %ymm11, %ymm12
+vmaxpd %zmm13, %zmm14, %zmm31
+vsqrtps (%rsp), %ymm0
+vsqrtpd %zmm1, %zmm2
 ⸩
   ].allM agreesWithCombinatorParser
 
@@ -1005,6 +1035,65 @@ info: ⸨prog|
   vprord $7, %zmm7, %zmm8
   vpsrld $3, %xmm9, %xmm10
   vpternlogd $0xca, %zmm11, %zmm12, %zmm13
+⸩
+
+/--
+info: ⸨prog|
+  addpd (%rax), %xmm0
+  subpd %xmm1, %xmm2
+  mulps (%rsp), %xmm3
+  mulpd %xmm4, %xmm5
+  divps %xmm6, %xmm7
+  divpd (%rsp), %xmm8
+  minps %xmm9, %xmm10
+  minpd (%rax), %xmm11
+  maxps %xmm12, %xmm13
+  maxpd %xmm14, %xmm15
+  sqrtps (%rsp), %xmm0
+  sqrtpd %xmm1, %xmm2
+  vaddps %xmm0, %xmm1, %xmm2
+  vaddpd (%rsp), %ymm3, %ymm4
+  vsubps %zmm5, %zmm6, %zmm7
+  vsubpd %xmm8, %xmm9, %xmm10
+  vmulps (%rax), %ymm11, %ymm12
+  vmulpd %zmm13, %zmm14, %zmm15
+  vdivps %xmm0, %xmm1, %xmm2
+  vdivpd (%rsp), %ymm3, %ymm4
+  vminps %zmm5, %zmm6, %zmm7
+  vminpd %xmm8, %xmm9, %xmm10
+  vmaxps (%rax), %ymm11, %ymm12
+  vmaxpd %zmm13, %zmm14, %zmm31
+  vsqrtps (%rsp), %ymm0
+  vsqrtpd %zmm1, %zmm2⸩ : List _root_.Directive
+-/
+#guard_msgs in
+#check ⸨prog|
+  addpd (%rax), %xmm0
+  subpd %xmm1, %xmm2
+  mulps (%rsp), %xmm3
+  mulpd %xmm4, %xmm5
+  divps %xmm6, %xmm7
+  divpd (%rsp), %xmm8
+  minps %xmm9, %xmm10
+  minpd (%rax), %xmm11
+  maxps %xmm12, %xmm13
+  maxpd %xmm14, %xmm15
+  sqrtps (%rsp), %xmm0
+  sqrtpd %xmm1, %xmm2
+  vaddps %xmm0, %xmm1, %xmm2
+  vaddpd (%rsp), %ymm3, %ymm4
+  vsubps %zmm5, %zmm6, %zmm7
+  vsubpd %xmm8, %xmm9, %xmm10
+  vmulps (%rax), %ymm11, %ymm12
+  vmulpd %zmm13, %zmm14, %zmm15
+  vdivps %xmm0, %xmm1, %xmm2
+  vdivpd (%rsp), %ymm3, %ymm4
+  vminps %zmm5, %zmm6, %zmm7
+  vminpd %xmm8, %xmm9, %xmm10
+  vmaxps (%rax), %ymm11, %ymm12
+  vmaxpd %zmm13, %zmm14, %zmm31
+  vsqrtps (%rsp), %ymm0
+  vsqrtpd %zmm1, %zmm2
 ⸩
 
 variable (rest : List _root_.Directive) in

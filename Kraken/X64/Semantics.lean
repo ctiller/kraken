@@ -331,6 +331,37 @@ def sseBinOp (op : Float32 → Float32 → Float32) (a b : BitVec 32) : BitVec 3
   else if b.toFloat32.isNaN then b ||| 0x400000#32
   else let r := op a.toFloat32 b.toFloat32; if r.isNaN then 0xffc00000#32 else r.toBitVec
 
+def BitVec.toFloat (v : BitVec 64) : Float :=
+  Float.ofBits (UInt64.ofBitVec v)
+
+def Float.toBitVec (f : Float) : BitVec 64 :=
+  UInt64.toBitVec (Float.toBits f)
+
+/-- `sseBinOp` for double precision (quiet bit 51 = `0x0008000000000000`, default NaN
+`0xfff8000000000000`). -/
+def sseBinOp64 (op : Float → Float → Float) (a b : BitVec 64) : BitVec 64 :=
+  if a.toFloat.isNaN then a ||| 0x0008000000000000#64
+  else if b.toFloat.isNaN then b ||| 0x0008000000000000#64
+  else let r := op a.toFloat b.toFloat; if r.isNaN then 0xfff8000000000000#64 else r.toBitVec
+
+/-- `sseBinOp` for a single-precision unary operation. -/
+def sseUnOp (op : Float32 → Float32) (a : BitVec 32) : BitVec 32 :=
+  if a.toFloat32.isNaN then a ||| 0x400000#32
+  else let r := op a.toFloat32; if r.isNaN then 0xffc00000#32 else r.toBitVec
+
+/-- `sseBinOp64` for a double-precision unary operation. -/
+def sseUnOp64 (op : Float → Float) (a : BitVec 64) : BitVec 64 :=
+  if a.toFloat.isNaN then a ||| 0x0008000000000000#64
+  else let r := op a.toFloat; if r.isNaN then 0xfff8000000000000#64 else r.toBitVec
+
+/-- SSE/AVX `min`: `a` if `a < b`, else `b` (returns `b` bit-for-bit on NaN or `±0`, per Intel SDM). -/
+def sseMin32 (a b : BitVec 32) : BitVec 32 := if a.toFloat32 < b.toFloat32 then a else b
+def sseMin64 (a b : BitVec 64) : BitVec 64 := if a.toFloat < b.toFloat then a else b
+
+/-- SSE/AVX `max`: `a` if `a > b`, else `b` (returns `b` bit-for-bit on NaN or `±0`, per Intel SDM). -/
+def sseMax32 (a b : BitVec 32) : BitVec 32 := if b.toFloat32 < a.toFloat32 then a else b
+def sseMax64 (a b : BitVec 64) : BitVec 64 := if b.toFloat < a.toFloat then a else b
+
 structure StatusFlags where
   cf : Bool
   pf : Bool
@@ -965,6 +996,106 @@ match i with
     src.interp s p (checkAlign := true) (fun a s =>
     dst.interp s p (fun b s =>
       s.setAvxLegacy dst (BitVec.packedBinOp 32 (sseBinOp (· + ·)) b a) p next))
+  | .addpd dst src =>
+    src.interp s p (checkAlign := true) (fun a s =>
+    dst.interp s p (fun b s =>
+      s.setAvxLegacy dst (BitVec.packedBinOp 64 (sseBinOp64 (· + ·)) b a) p next))
+  | .subpd dst src =>
+    src.interp s p (checkAlign := true) (fun a s =>
+    dst.interp s p (fun b s =>
+      s.setAvxLegacy dst (BitVec.packedBinOp 64 (sseBinOp64 (· - ·)) b a) p next))
+  | .mulps dst src =>
+    src.interp s p (checkAlign := true) (fun a s =>
+    dst.interp s p (fun b s =>
+      s.setAvxLegacy dst (BitVec.packedBinOp 32 (sseBinOp (· * ·)) b a) p next))
+  | .mulpd dst src =>
+    src.interp s p (checkAlign := true) (fun a s =>
+    dst.interp s p (fun b s =>
+      s.setAvxLegacy dst (BitVec.packedBinOp 64 (sseBinOp64 (· * ·)) b a) p next))
+  | .divps dst src =>
+    src.interp s p (checkAlign := true) (fun a s =>
+    dst.interp s p (fun b s =>
+      s.setAvxLegacy dst (BitVec.packedBinOp 32 (sseBinOp (· / ·)) b a) p next))
+  | .divpd dst src =>
+    src.interp s p (checkAlign := true) (fun a s =>
+    dst.interp s p (fun b s =>
+      s.setAvxLegacy dst (BitVec.packedBinOp 64 (sseBinOp64 (· / ·)) b a) p next))
+  | .minps dst src =>
+    src.interp s p (checkAlign := true) (fun a s =>
+    dst.interp s p (fun b s =>
+      s.setAvxLegacy dst (BitVec.packedBinOp 32 sseMin32 b a) p next))
+  | .minpd dst src =>
+    src.interp s p (checkAlign := true) (fun a s =>
+    dst.interp s p (fun b s =>
+      s.setAvxLegacy dst (BitVec.packedBinOp 64 sseMin64 b a) p next))
+  | .maxps dst src =>
+    src.interp s p (checkAlign := true) (fun a s =>
+    dst.interp s p (fun b s =>
+      s.setAvxLegacy dst (BitVec.packedBinOp 32 sseMax32 b a) p next))
+  | .maxpd dst src =>
+    src.interp s p (checkAlign := true) (fun a s =>
+    dst.interp s p (fun b s =>
+      s.setAvxLegacy dst (BitVec.packedBinOp 64 sseMax64 b a) p next))
+  | .sqrtps dst src =>
+    src.interp s p (checkAlign := true) (fun a s =>
+      s.setAvxLegacy dst (a.mapLanes 32 (sseUnOp Float32.sqrt)) p next)
+  | .sqrtpd dst src =>
+    src.interp s p (checkAlign := true) (fun a s =>
+      s.setAvxLegacy dst (a.mapLanes 64 (sseUnOp64 Float.sqrt)) p next)
+  | .vaddps dst src1 src2 =>
+    src2.interp s p (fun b s =>
+    src1.interp s p (fun a s =>
+      s.setAvx dst (BitVec.packedBinOp 32 (sseBinOp (· + ·)) a b) p next))
+  | .vaddpd dst src1 src2 =>
+    src2.interp s p (fun b s =>
+    src1.interp s p (fun a s =>
+      s.setAvx dst (BitVec.packedBinOp 64 (sseBinOp64 (· + ·)) a b) p next))
+  | .vsubps dst src1 src2 =>
+    src2.interp s p (fun b s =>
+    src1.interp s p (fun a s =>
+      s.setAvx dst (BitVec.packedBinOp 32 (sseBinOp (· - ·)) a b) p next))
+  | .vsubpd dst src1 src2 =>
+    src2.interp s p (fun b s =>
+    src1.interp s p (fun a s =>
+      s.setAvx dst (BitVec.packedBinOp 64 (sseBinOp64 (· - ·)) a b) p next))
+  | .vmulps dst src1 src2 =>
+    src2.interp s p (fun b s =>
+    src1.interp s p (fun a s =>
+      s.setAvx dst (BitVec.packedBinOp 32 (sseBinOp (· * ·)) a b) p next))
+  | .vmulpd dst src1 src2 =>
+    src2.interp s p (fun b s =>
+    src1.interp s p (fun a s =>
+      s.setAvx dst (BitVec.packedBinOp 64 (sseBinOp64 (· * ·)) a b) p next))
+  | .vdivps dst src1 src2 =>
+    src2.interp s p (fun b s =>
+    src1.interp s p (fun a s =>
+      s.setAvx dst (BitVec.packedBinOp 32 (sseBinOp (· / ·)) a b) p next))
+  | .vdivpd dst src1 src2 =>
+    src2.interp s p (fun b s =>
+    src1.interp s p (fun a s =>
+      s.setAvx dst (BitVec.packedBinOp 64 (sseBinOp64 (· / ·)) a b) p next))
+  | .vminps dst src1 src2 =>
+    src2.interp s p (fun b s =>
+    src1.interp s p (fun a s =>
+      s.setAvx dst (BitVec.packedBinOp 32 sseMin32 a b) p next))
+  | .vminpd dst src1 src2 =>
+    src2.interp s p (fun b s =>
+    src1.interp s p (fun a s =>
+      s.setAvx dst (BitVec.packedBinOp 64 sseMin64 a b) p next))
+  | .vmaxps dst src1 src2 =>
+    src2.interp s p (fun b s =>
+    src1.interp s p (fun a s =>
+      s.setAvx dst (BitVec.packedBinOp 32 sseMax32 a b) p next))
+  | .vmaxpd dst src1 src2 =>
+    src2.interp s p (fun b s =>
+    src1.interp s p (fun a s =>
+      s.setAvx dst (BitVec.packedBinOp 64 sseMax64 a b) p next))
+  | .vsqrtps dst src =>
+    src.interp s p (fun a s =>
+      s.setAvx dst (a.mapLanes 32 (sseUnOp Float32.sqrt)) p next)
+  | .vsqrtpd dst src =>
+    src.interp s p (fun a s =>
+      s.setAvx dst (a.mapLanes 64 (sseUnOp64 Float.sqrt)) p next)
   -- Legacy SSE memory operands must be 16-byte aligned, except for `movdqu`.
   | .movdqu dst src => src.interp s p (fun val s => s.setAvxLegacy dst val p next)
   | .movdqa dst src =>

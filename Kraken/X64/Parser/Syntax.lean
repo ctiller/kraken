@@ -229,6 +229,9 @@ declare_affixes ext_s extends ext_z
 declare_affixes avx_ps
   | /-- Packed single-precision floating-point (32-bit lanes). -/         "ps"
 
+declare_affixes avx_fp extends avx_ps
+  | /-- Packed double-precision floating-point (64-bit lanes). -/         "pd"
+
 /-- Binary ALU/move mnemonics taking `(src : Operand, dst : RegOrMem)`. -/
 declare_syntax_cat x64_bin_op (behavior := both)
 /-- Integer addition (`dst ← dst + src`). -/
@@ -315,9 +318,21 @@ syntax_affixed (suffixes := avx_ps) "vmovu" : x64_avx_op
 /-- Move aligned packed values. -/
 syntax_affixed (suffixes := avx_ps) "mova" : x64_avx_op
 /-- Add packed floating-point values. -/
-syntax_affixed (suffixes := avx_ps) "add" : x64_avx_op
+syntax_affixed (suffixes := avx_fp) "add" : x64_avx_op
 /-- Subtract packed floating-point values. -/
-syntax_affixed (suffixes := avx_ps) "sub" : x64_avx_op
+syntax_affixed (suffixes := avx_fp) "sub" : x64_avx_op
+/-- Multiply packed floating-point values. -/
+syntax_affixed (suffixes := avx_fp) "mul" : x64_avx_op
+/-- Divide packed floating-point values. -/
+syntax_affixed (suffixes := avx_fp) "div" : x64_avx_op
+/-- Minimum of packed floating-point values. -/
+syntax_affixed (suffixes := avx_fp) "min" : x64_avx_op
+/-- Maximum of packed floating-point values. -/
+syntax_affixed (suffixes := avx_fp) "max" : x64_avx_op
+/-- Square root of packed floating-point values. -/
+syntax_affixed (suffixes := avx_fp) "sqrt" : x64_avx_op
+/-- AVX square root of packed floating-point values. -/
+syntax_affixed (suffixes := avx_fp) "vsqrt" : x64_avx_op
 /-- Move unaligned packed integer values (SSE2). -/
 syntax &"movdqu" : x64_avx_op
 /-- AVX move unaligned packed integer values (zeroing upper bits). -/
@@ -336,6 +351,23 @@ syntax &"sha256msg2" : x64_avx_op
 syntax &"vmovdqu32" : x64_avx_op
 /-- Move aligned packed 32-bit integer values (AVX-512). -/
 syntax &"vmovdqa32" : x64_avx_op
+
+/-- AVX 3-operand vector instruction mnemonics (`src2, src1, dst`). -/
+declare_syntax_cat x64_avx3_op (behavior := both)
+/-- Add packed 32-bit integers (AVX2/AVX-512). -/
+syntax &"vpaddd" : x64_avx3_op
+/-- Add packed floating-point values (AVX/AVX-512). -/
+syntax_affixed (suffixes := avx_fp) "vadd" : x64_avx3_op
+/-- Subtract packed floating-point values (AVX/AVX-512). -/
+syntax_affixed (suffixes := avx_fp) "vsub" : x64_avx3_op
+/-- Multiply packed floating-point values (AVX/AVX-512). -/
+syntax_affixed (suffixes := avx_fp) "vmul" : x64_avx3_op
+/-- Divide packed floating-point values (AVX/AVX-512). -/
+syntax_affixed (suffixes := avx_fp) "vdiv" : x64_avx3_op
+/-- Minimum of packed floating-point values (AVX/AVX-512). -/
+syntax_affixed (suffixes := avx_fp) "vmin" : x64_avx3_op
+/-- Maximum of packed floating-point values (AVX/AVX-512). -/
+syntax_affixed (suffixes := avx_fp) "vmax" : x64_avx3_op
 
 /-- SSE/AVX vector instruction mnemonics taking an 8-bit immediate (`$imm, src, dst`). -/
 declare_syntax_cat x64_avx_imm_op (behavior := both)
@@ -439,7 +471,7 @@ syntax withPosition(x64_lea_op ppSpace lineEq x64_mem ", " lineEq x64_reg) : x64
 syntax withPosition(x64_avx_op ppSpace lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
 syntax withPosition(&"sha256rnds2" ppSpace lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
 syntax withPosition(&"sha256rnds2" ppSpace lineEq x64_avx_reg ", "  x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
-syntax withPosition(&"vpaddd" ppSpace lineEq x64_avx_operand ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
+syntax withPosition(x64_avx3_op ppSpace lineEq x64_avx_operand ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
 syntax withPosition(x64_avx_imm_op ppSpace lineEq x64_imm ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
 syntax withPosition(&"vpternlogd" ppSpace lineEq x64_imm ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
 syntax (priority := low) withPosition(x64_vmov_gp_op ppSpace lineEq x64_avx_reg ", " lineEq x64_avx_reg) : x64_instr
