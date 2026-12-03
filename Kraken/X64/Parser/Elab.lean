@@ -422,6 +422,14 @@ def elabOperand (stx : TSyntax `x64_operand) : X64ElabM Expr := withRef stx do
     imm (mkApp2 (mkConst ``ConstExpr.sub) s (← elabConstExprIdent b))
   | _ => throwError "invalid operand"
 
+/-- Elaborate an `x64_operand` in a position that admits no memory operand (e.g. a `btr` bit
+    offset) into an `Expr` of type `Operand w`. -/
+def elabRegOrImmOperand (stx : TSyntax `x64_operand) : X64ElabM Expr := withRef stx do
+  if let `(x64_operand| $rm:x64_reg_or_mem) := stx then
+    if let `(x64_reg_or_mem| $_:x64_mem) := rm then
+      throwError "expected register or immediate operand"
+  elabOperand stx
+
 /-- Elaborate an `x64_avx_operand` into an `Expr` of type `AvxRegOrMem w`. -/
 def elabAvxRegOrMem (stx : TSyntax `x64_avx_operand) : X64ElabM Expr := withRef stx do
   match stx with
@@ -546,9 +554,26 @@ def elabBinOp : String → TermElabM Expr
 
 /-- The `Operation` constructor for the stem of an `x64_rm_reg_op`. -/
 def elabRmRegOp : String → TermElabM Expr
-  | "adcx" => pure (mkConst ``Operation.adcx)
-  | "adox" => pure (mkConst ``Operation.adox)
-  | stem   => throwError "invalid carry-chain mnemonic '{stem}'"
+  | "adcx"   => pure (mkConst ``Operation.adcx)
+  | "adox"   => pure (mkConst ``Operation.adox)
+  | "bsf"    => pure (mkConst ``Operation.bsf)
+  | "blsi"   => pure (mkConst ``Operation.blsi)
+  | "blsmsk" => pure (mkConst ``Operation.blsmsk)
+  | "blsr"   => pure (mkConst ``Operation.blsr)
+  | stem     => throwError "invalid rm-reg mnemonic '{stem}'"
+
+/-- The `Operation` constructor for the stem of an `x64_bmi_rvm_op`. -/
+def elabBmiRvmOp : String → TermElabM Expr
+  | "andn" => pure (mkConst ``Operation.andn)
+  | "pdep" => pure (mkConst ``Operation.pdep)
+  | "pext" => pure (mkConst ``Operation.pext)
+  | stem   => throwError "invalid BMI RVM mnemonic '{stem}'"
+
+/-- The `Operation` constructor for the stem of an `x64_bmi_rmv_op`. -/
+def elabBmiRmvOp : String → TermElabM Expr
+  | "bextr" => pure (mkConst ``Operation.bextr)
+  | "bzhi"  => pure (mkConst ``Operation.bzhi)
+  | stem    => throwError "invalid BMI RMV mnemonic '{stem}'"
 
 /-- The `Operation` constructor for the stem of an `x64_unary_op`. -/
 def elabUnaryOp : String → TermElabM Expr
@@ -809,6 +834,29 @@ def elabInstr (stx : TSyntax `x64_instr) : TermElabM Expr := withRef stx do
       let mk := mkConst ``Operation.bswap
       let dst ← elabReg dst
       mkAppWidth mk #[dst]
+  | `(x64_instr| $op:x64_bmi_rvm_op $src2:x64_operand, $src1:x64_reg, $dst:x64_reg) =>
+    let (stem, width?) ← splitWidthSuffixed op
+    mkRegularInstr (width? := width?) do
+      let mk ← elabBmiRvmOp stem
+      let src2 ← elabRegOrMemOperand src2
+      let src1 ← elabReg src1
+      let dst ← elabReg dst
+      mkAppWidth mk #[dst, src1, src2]
+  | `(x64_instr| $op:x64_bmi_rmv_op $src2:x64_reg, $src1:x64_operand, $dst:x64_reg) =>
+    let (stem, width?) ← splitWidthSuffixed op
+    mkRegularInstr (width? := width?) do
+      let mk ← elabBmiRmvOp stem
+      let src2 ← elabReg src2
+      let src1 ← elabRegOrMemOperand src1
+      let dst ← elabReg dst
+      mkAppWidth mk #[dst, src1, src2]
+  | `(x64_instr| $op:x64_btr_op $off:x64_operand, $dst:x64_operand) =>
+    let width? ← evalSuffixWidth? op
+    mkRegularInstr (width? := width?) do
+      let mk := mkConst ``Operation.btr
+      let off ← elabRegOrImmOperand off
+      let dst ← elabRegOrMemOperand dst
+      mkAppWidth mk #[dst, off]
   | `(x64_instr| $op:x64_push_op $src:x64_operand) =>
     let width? ← evalSuffixWidth? op
     mkRegularInstr (width? := width?) (ifUndetermined := some .W64) do

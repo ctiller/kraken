@@ -79,3 +79,42 @@ private def busy : MachineData :=
     Operation.interp (w := .W64) (.jcc .z "missing_target") ⟨0, 2⟩ { s with status := { s.status with zf := true } } (fun st => .done ⟨st, 2⟩) (fun a st => .done ⟨st, a⟩)) with
   | .resolve_label l _ => l == "missing_target"
   | _ => false
+
+/-! `bsf` on zero leaves the full 64-bit destination register undefined for 32-bit width,
+sets `zf`, leaves `cf/pf/af/sf/of` undefined, and preserves `df`. -/
+
+private partial def resolveAll (h : UInt64) : Effects → Option MachineData
+  | .done st => some st.data
+  | .require_read_access _ ok | .require_write_access _ ok | .require_exec_access _ ok => resolveAll h (ok ())
+  | @Effects.undefined _ t cont => resolveAll h (cont (t.from_hash h))
+  | _ => none
+
+private def runOpWith (w : Width) (op : Operation w) (st : MachineData) (h : UInt64) : Option MachineData :=
+  let : AddressSize := ⟨.W64⟩
+  resolveAll h (op.interp ⟨0, 1⟩ st (fun s => .done ⟨s, 1⟩) (fun _ _ => .unimplemented "jump"))
+
+-- `bsfl $0` (src = 0): both low and high 32 bits of `%rax` vary across `undefined` resolutions,
+-- `zf = true`, `df = true` is preserved.
+#guard
+  let init : MachineData := { s with regs := { rax := 0x1122334455667788, rbx := 0 }, df := true }
+  match runOpWith .W32 (.bsf .eax (.reg .ebx)) init 0,
+        runOpWith .W32 (.bsf .eax (.reg .ebx)) init (-1) with
+  | some s0, some s1 =>
+    s0.regs.rax == 0 && s1.regs.rax == 0xffffffffffffffff &&
+    s0.status.zf && s1.status.zf && s0.df && s1.df &&
+    !s0.status.cf && s1.status.cf && !s0.status.of && s1.status.of
+  | _, _ => false
+
+-- `bsf`, BMI1/BMI2 ops, and `btr` preserve `df = true`.
+#guard
+  let init : MachineData := { s with regs := { rax := 0x10, rbx := 0x3, rcx := 0x0402 }, df := true }
+  let ops : List (Operation .W64) := [
+    .bsf .rdx (.reg .rax), .blsi .rdx (.reg .rax), .blsmsk .rdx (.reg .rax),
+    .blsr .rdx (.reg .rax), .andn .rdx .rax (.reg .rbx),
+    .bextr .rdx (.reg .rax) .rcx, .bzhi .rdx (.reg .rax) .rcx,
+    .pdep .rdx .rax (.reg .rbx), .pext .rdx .rax (.reg .rbx),
+    .btr (.reg .rax) (.imm (.int64 4))
+  ]
+  ops.all fun op => match runOpWith .W64 op init 0 with
+    | some st => st.df
+    | none => false

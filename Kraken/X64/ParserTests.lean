@@ -1018,4 +1018,150 @@ info: ⸨prog|
 
 end sse_and_vex
 
+section bmi_bsf_btr
+
+/--
+info: ⸨prog|
+  bsf %ax, %bx
+  bsf (%rsp), %ecx
+  bsf 8(%rax), %rdx
+  blsi %eax, %ebx
+  blsi (%rsp), %rcx
+  blsmsk %eax, %ebx
+  blsmsk -8(%rsp), %rcx
+  blsr %eax, %ebx
+  blsr (%eax), %ecx⸩ : List _root_.Directive
+-/
+#guard_msgs in
+#check ⸨prog|
+  bsfw %ax, %bx
+  bsfl (%rsp), %ecx
+  bsfq 8(%rax), %rdx
+  blsil %eax, %ebx
+  blsiq (%rsp), %rcx
+  blsmskl %eax, %ebx
+  blsmskq -8(%rsp), %rcx
+  blsrl %eax, %ebx
+  blsr (%eax), %ecx
+⸩
+
+/--
+info: ⸨prog|
+  andn %eax, %ebx, %ecx
+  andn (%rsp), %rax, %rdx
+  bextr %ecx, %eax, %ebx
+  bextr %rcx, -8(%rsp), %rdx
+  bzhi %ecx, %eax, %ebx
+  bzhi %rcx, (%rsp), %rdx
+  pdep %eax, %ebx, %ecx
+  pdep 8(%rsp), %rax, %rdx
+  pext %eax, %ebx, %ecx
+  pext (%eax), %ebx, %ecx⸩ : List _root_.Directive
+-/
+#guard_msgs in
+#check ⸨prog|
+  andnl %eax, %ebx, %ecx
+  andnq (%rsp), %rax, %rdx
+  bextrl %ecx, %eax, %ebx
+  bextrq %rcx, -8(%rsp), %rdx
+  bzhil %ecx, %eax, %ebx
+  bzhiq %rcx, (%rsp), %rdx
+  pdepl %eax, %ebx, %ecx
+  pdepq 8(%rsp), %rax, %rdx
+  pextl %eax, %ebx, %ecx
+  pext (%eax), %ebx, %ecx
+⸩
+
+/--
+info: ⸨prog|
+  btrw %ax, %bx
+  btrl %eax, (%rsp)
+  btrq %rcx, -16(%rsp)
+  btrw $15, %ax
+  btrl $31, (%rsp)
+  btrq $63, (%rax)⸩ : List _root_.Directive
+-/
+#guard_msgs in
+#check ⸨prog|
+  btr %ax, %bx
+  btr %eax, (%rsp)
+  btrq %rcx, -16(%rsp)
+  btrw $15, %ax
+  btrl $31, (%rsp)
+  btrq $63, (%rax)
+⸩
+
+run_meta do
+  assert! ← [
+    ⸨prog|
+      bsfw %ax, %bx
+      bsfl (%rsp), %ecx
+      bsfq %rax, %rbx
+      blsil %eax, %ebx
+      blsiq (%rsp), %rcx
+      blsmskl %eax, %ebx
+      blsmskq (%rsp), %rcx
+      blsrl %eax, %ebx
+      blsrq (%rsp), %rcx
+    ⸩,
+    ⸨prog|
+      andnl (%rsp), %eax, %ebx
+      andnq %rax, %rbx, %rcx
+      bextrl %ecx, (%rsp), %eax
+      bextrq %rcx, %rax, %rbx
+      bzhil %ecx, (%rsp), %eax
+      bzhiq %rcx, %rax, %rbx
+      pdepl (%rsp), %eax, %ebx
+      pdepq %rax, %rbx, %rcx
+      pextl (%rsp), %eax, %ebx
+      pextq %rax, %rbx, %rcx
+    ⸩,
+    ⸨prog|
+      btrw $0, %ax
+      btrw %ax, (%rsp)
+      btrl $255, (%rsp)
+      btrl %ecx, %eax
+      btrq $63, (%rsp)
+      btrq %rcx, %rax
+    ⸩
+  ].allM agreesWithCombinatorParser
+
+/-- error: expected register or immediate operand -/
+#guard_msgs in
+#check ⸨prog| btr (%rsp), %eax ⸩
+
+/-- error: expected register or immediate operand -/
+#guard_msgs in
+#check ⸨prog| btrq sym, %rax ⸩
+
+/-- error: expected register or memory operand, got $ -/
+#guard_msgs in
+#check ⸨prog| btrq %rax, $1 ⸩
+
+/-- error: could not infer operand width -/
+#guard_msgs in
+#check ⸨prog| btr $5, (%rsp) ⸩
+
+/-- error: type error: w64 != w32 -/
+#guard_msgs in
+#check ⸨prog| andnq %eax, %rbx, %rcx ⸩
+
+variable {w : Width} (r : Reg w) (rm : RegOrMem w) (o : Operand .W64) in
+/--
+info: ⸨prog|
+  bsf ❰rm❱, %❰r❱
+  andn ❰rm❱, %❰r❱, %❰r❱
+  bextr %❰r❱, ❰rm❱, %❰r❱
+  btrq ❰o❱, %rax⸩ : List _root_.Directive
+-/
+#guard_msgs in
+#check ⸨prog|
+  bsf ❰rm❱, %❰r❱
+  andn ❰rm❱, %❰r❱, %❰r❱
+  bextr %❰r❱, ❰rm❱, %❰r❱
+  btr ❰o❱, %rax
+⸩
+
+end bmi_bsf_btr
+
 end Tests

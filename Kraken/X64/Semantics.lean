@@ -314,6 +314,16 @@ def BitVec.ternaryLogic {w : Nat} (a b c : BitVec w) (imm : BitVec 8) : BitVec w
       acc ||| (pick (k / 4 % 2 == 1) a &&& pick (k / 2 % 2 == 1) b &&& pick (k % 2 == 1) c)
     else acc) 0#w
 
+/-- `pdep` (`deposit = true`) scatters the low bits of `src` to the set-bit positions of `mask`;
+`pext` (`deposit = false`) gathers the bits of `src` at those positions into the low bits. -/
+def BitVec.pdepPext {n : Nat} (src mask : BitVec n) (deposit : Bool) : BitVec n :=
+  (List.range n).foldl (fun (r, k) m =>
+    if mask.getLsbD m then
+      let bit := if deposit then src.getLsbD k else src.getLsbD m
+      let shift := if deposit then m else k
+      (if bit then r ||| BitVec.twoPow n shift else r, k + 1)
+    else (r, k)) (0#n, 0) |>.1
+
 def BitVec.toFloat32 (v : BitVec 32) : Float32 :=
   Float32.ofBits (UInt32.ofBitVec v)
 
@@ -365,6 +375,8 @@ def NondetSupportingType.from_hash {α} [t : NondetSupportingType α] (h : UInt6
   | .avx_bitvec w => h.toBitVec.setWidth w.bits
 
 instance (w : Width) : NondetSupportingType w.type := .bitvec w
+-- For undefined 64-bit values written through a narrower `Reg` (e.g. `Reg64s.set64`).
+instance : NondetSupportingType (BitVec 64) := .bitvec .W64
 instance (w : AvxWidth) : NondetSupportingType w.type := .avx_bitvec w
 instance : NondetSupportingType Bool := .bool
 instance : NondetSupportingType StatusFlags := .statusFlags
@@ -927,6 +939,69 @@ set_option maxHeartbeats 1000000
             ++ a.extractLsb' 32 8 ++ a.extractLsb' 40 8 ++ a.extractLsb' 48 8 ++ a.drop 56
       next (s.setReg dst (v.setWidth _))
     | _ => undefined (fun v => next (s.setReg dst v))
+  | .bsf dst src =>
+    src.interp s p (fun a s =>
+    undefined fun cf => undefined fun pf => undefined fun af => undefined fun sf => undefined fun of =>
+    let status : StatusFlags := { cf, pf, af, zf := a == 0, sf, of }
+    if a == 0 then
+      -- SDM leaves DEST undefined; for 32-bit registers hardware does not zero-extend the upper half.
+      match (generalizing := false) (motive := Width → Effects) w with
+      | .W32 => undefined fun (v64 : BitVec 64) => next { s with regs := s.regs.set64 dst.base v64, status }
+      | _ => undefined fun v => next { s.setReg dst v with status }
+    else
+      next { s.setReg dst a.ctz with status })
+  | .blsi dst src =>
+    src.interp s p (fun a s =>
+    let v := (-a) &&& a
+    undefined fun pf => undefined fun af =>
+    -- SDM pseudocode sets CF := (SRC != 0) (the description prose has a known erratum).
+    next { s.setReg dst v with status := { cf := a != 0, pf, af, zf := v == 0, sf := v.msb, of := false } })
+  | .blsmsk dst src =>
+    src.interp s p (fun a s =>
+    let v := (a - 1) ^^^ a
+    undefined fun pf => undefined fun af =>
+    next { s.setReg dst v with status := { cf := a == 0, pf, af, zf := false, sf := v.msb, of := false } })
+  | .blsr dst src =>
+    src.interp s p (fun a s =>
+    let v := (a - 1) &&& a
+    undefined fun pf => undefined fun af =>
+    next { s.setReg dst v with status := { cf := a == 0, pf, af, zf := v == 0, sf := v.msb, of := false } })
+  | .andn dst src1 src2 =>
+    src2.interp s p (fun b s =>
+    let v := (~~~s.regs.get src1) &&& b
+    undefined fun pf => undefined fun af =>
+    next { s.setReg dst v with status := { cf := false, pf, af, zf := v == 0, sf := v.msb, of := false } })
+  | .bextr dst src1 src2 =>
+    src1.interp s p (fun a s =>
+    let ctrl := s.regs.get src2
+    let start := (ctrl.take 8).toNat
+    let len := (ctrl.extractLsb' 8 8).toNat
+    let v := (a >>> start) &&& (((1 : BitVec w.bits) <<< len) - 1)
+    undefined fun pf => undefined fun af => undefined fun sf =>
+    next { s.setReg dst v with status := { cf := false, pf, af, zf := v == 0, sf, of := false } })
+  | .bzhi dst src1 src2 =>
+    src1.interp s p (fun a s =>
+    let idx := ((s.regs.get src2).take 8).toNat
+    let v := a &&& (((1 : BitVec w.bits) <<< idx) - 1)
+    undefined fun pf => undefined fun af =>
+    next { s.setReg dst v with status := { cf := decide (idx > w.bits - 1), pf, af, zf := v == 0, sf := v.msb, of := false } })
+  | .pdep dst src1 src2 =>
+    src2.interp s p (fun mask s =>
+    next (s.setReg dst (BitVec.pdepPext (s.regs.get src1) mask true)))
+  | .pext dst src1 src2 =>
+    src2.interp s p (fun mask s =>
+    next (s.setReg dst (BitVec.pdepPext (s.regs.get src1) mask false)))
+  | .btr dst offset =>
+    offset.interp s p (fun off s =>
+    -- A register bit offset into memory is signed and may address outside the operand word.
+    let (dst, i) : Dst w × Nat := match dst, offset with
+      | .mem a, .regOrMem _ => (.mem { a with disp := .add a.disp (.int64 (.ofInt
+          (off.toInt.ediv w.bits * w.bytes))) }, (off.toInt.emod w.bits).toNat)
+      | dst, _ => (dst, off.toNat % w.bits)
+    dst.interp s p (fun v s =>
+    undefined fun of => undefined fun sf => undefined fun af => undefined fun pf =>
+    let s := { s with status := { s.status with cf := v.getLsbD i, of, sf, af, pf } }
+    s.set dst (v &&& ~~~BitVec.twoPow _ i) p next))
   | .jcc cc l =>
     if cc.interp s.status
     then .resolve_label l (jmp · s)

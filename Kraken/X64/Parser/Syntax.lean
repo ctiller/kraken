@@ -254,12 +254,20 @@ syntax_affixed (suffixes := bwlq) "cmp" : x64_bin_op
 /-- Logical compare (`dst & src`, setting flags). -/
 syntax_affixed (suffixes := bwlq) "test" : x64_bin_op
 
-/-- Binary carry-chain mnemonics (`adcx*`, `adox*`) taking `(src : RegOrMem, dst : Reg)`. -/
+/-- Binary mnemonics (`adcx*`, `adox*`, `bsf*`, `blsi*`, `blsmsk*`, `blsr*`) taking `(src : RegOrMem, dst : Reg)`. -/
 declare_syntax_cat x64_rm_reg_op (behavior := both)
 /-- Unsigned integer addition with carry flag (`CF`). -/
 syntax_affixed (suffixes := lq) "adcx" : x64_rm_reg_op
 /-- Unsigned integer addition with overflow flag (`OF`). -/
 syntax_affixed (suffixes := lq) "adox" : x64_rm_reg_op
+/-- Bit scan forward (index of lowest set bit). -/
+syntax_affixed (suffixes := wlq) "bsf" : x64_rm_reg_op
+/-- Extract lowest set isolated bit (`dst ← (-src) & src`). -/
+syntax_affixed (suffixes := lq) "blsi" : x64_rm_reg_op
+/-- Get mask up to lowest set bit (`dst ← (src - 1) ^ src`). -/
+syntax_affixed (suffixes := lq) "blsmsk" : x64_rm_reg_op
+/-- Reset lowest set bit (`dst ← (src - 1) & src`). -/
+syntax_affixed (suffixes := lq) "blsr" : x64_rm_reg_op
 
 /-- Conditional move (`cmov<cc>{w,l,q}`) mnemonics taking `(src : RegOrMem, dst : Reg)`. -/
 declare_syntax_cat x64_cmov_op (behavior := both)
@@ -388,6 +396,27 @@ declare_syntax_cat x64_bswap_op (behavior := both)
 /-- Byte-order swap (endianness reversal). -/
 syntax_affixed (suffixes := lq) "bswap" : x64_bswap_op
 
+/-- BMI1/BMI2 RVM 3-operand mnemonics (`andn*`, `pdep*`, `pext*`) taking `(src2 : RegOrMem, src1 : Reg, dst : Reg)`. -/
+declare_syntax_cat x64_bmi_rvm_op (behavior := both)
+/-- Bitwise AND-NOT (`dst ← ~src1 & src2`). -/
+syntax_affixed (suffixes := lq) "andn" : x64_bmi_rvm_op
+/-- Parallel bits deposit (`dst ← pdep(src1, src2)`). -/
+syntax_affixed (suffixes := lq) "pdep" : x64_bmi_rvm_op
+/-- Parallel bits extract (`dst ← pext(src1, src2)`). -/
+syntax_affixed (suffixes := lq) "pext" : x64_bmi_rvm_op
+
+/-- BMI1/BMI2 RMV 3-operand mnemonics (`bextr*`, `bzhi*`) taking `(src2 : Reg, src1 : RegOrMem, dst : Reg)`. -/
+declare_syntax_cat x64_bmi_rmv_op (behavior := both)
+/-- Bit field extract (`dst ← extract(src1, src2)`). -/
+syntax_affixed (suffixes := lq) "bextr" : x64_bmi_rmv_op
+/-- Zero high bits starting at specified bit position (`dst ← zero_high(src1, src2)`). -/
+syntax_affixed (suffixes := lq) "bzhi" : x64_bmi_rmv_op
+
+/-- Bit test and reset (`btr*`) mnemonics taking `(offset : Reg | Imm, dst : RegOrMem)`. -/
+declare_syntax_cat x64_btr_op (behavior := both)
+/-- Bit test and reset (`CF ← bit(dst, offset); bit(dst, offset) ← 0`). -/
+syntax_affixed (suffixes := wlq) "btr" : x64_btr_op
+
 /-- Stack push (`push*`) mnemonics (1 operand). -/
 declare_syntax_cat x64_push_op (behavior := both)
 /-- Push operand onto stack. -/
@@ -450,6 +479,9 @@ syntax withPosition(x64_shift_op ppSpace lineEq x64_operand) : x64_instr
 syntax withPosition(x64_shift_op ppSpace lineEq x64_shift_count ", " lineEq x64_operand) : x64_instr
 syntax withPosition(x64_shd_op ppSpace lineEq x64_shift_count ", " lineEq x64_reg ", " lineEq x64_operand) : x64_instr
 syntax withPosition(x64_bswap_op ppSpace lineEq x64_reg) : x64_instr
+syntax withPosition(x64_bmi_rvm_op ppSpace lineEq x64_operand ", " lineEq x64_reg ", " lineEq x64_reg) : x64_instr
+syntax withPosition(x64_bmi_rmv_op ppSpace lineEq x64_reg ", " lineEq x64_operand ", " lineEq x64_reg) : x64_instr
+syntax withPosition(x64_btr_op ppSpace lineEq x64_operand ", " lineEq x64_operand) : x64_instr
 syntax withPosition(x64_push_op ppSpace lineEq x64_operand) : x64_instr
 syntax withPosition(x64_pop_op ppSpace lineEq x64_operand) : x64_instr
 syntax x64_string_op : x64_instr

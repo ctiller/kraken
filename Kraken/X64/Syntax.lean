@@ -232,6 +232,16 @@ inductive Operation (w : Width)
   | rcl  (_ : Dst w) (_ : ShiftCountExpr)
   | rcr  (_ : Dst w) (_ : ShiftCountExpr)
   | bswap  (dst : Reg w) -- (_ : w = .W32 ∨ w = .W64)
+  | bsf    (_ : Reg w) (src : RegOrMem w) -- {_ : 16 <= w.bits}
+  | blsi   (_ : Reg w) (src : RegOrMem w) -- {_ : 32 <= w.bits}
+  | blsmsk (_ : Reg w) (src : RegOrMem w) -- {_ : 32 <= w.bits}
+  | blsr   (_ : Reg w) (src : RegOrMem w) -- {_ : 32 <= w.bits}
+  | andn   (_ : Reg w) (src1 : Reg w) (src2 : RegOrMem w) -- {_ : 32 <= w.bits}
+  | bextr  (_ : Reg w) (src1 : RegOrMem w) (src2 : Reg w) -- {_ : 32 <= w.bits}
+  | bzhi   (_ : Reg w) (src1 : RegOrMem w) (src2 : Reg w) -- {_ : 32 <= w.bits}
+  | pdep   (_ : Reg w) (src1 : Reg w) (src2 : RegOrMem w) -- {_ : 32 <= w.bits}
+  | pext   (_ : Reg w) (src1 : Reg w) (src2 : RegOrMem w) -- {_ : 32 <= w.bits}
+  | btr    (_ : Dst w) (offset : Operand w) -- {_ : 16 <= w.bits}
   -- Flag control
   | cld
   | std
