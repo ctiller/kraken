@@ -573,6 +573,27 @@ def elabAvxOp (stx : TSyntax `x64_avx_op) : TermElabM Expr := withRef stx do
   | `(x64_avx_op| movdqa)      => pure (mkConst ``AvxOperation.movdqa)
   | `(x64_avx_op| paddd)       => pure (mkConst ``AvxOperation.paddd)
   | `(x64_avx_op| pshufb)      => pure (mkConst ``AvxOperation.pshufb)
+  | `(x64_avx_op| pmullw)      => pure (mkConst ``AvxOperation.pmullw)
+  | `(x64_avx_op| pmulhw)      => pure (mkConst ``AvxOperation.pmulhw)
+  | `(x64_avx_op| pmulhuw)     => pure (mkConst ``AvxOperation.pmulhuw)
+  | `(x64_avx_op| pmulld)      => pure (mkConst ``AvxOperation.pmulld)
+  | `(x64_avx_op| pmuludq)     => pure (mkConst ``AvxOperation.pmuludq)
+  | `(x64_avx_op| pmuldq)      => pure (mkConst ``AvxOperation.pmuldq)
+  | `(x64_avx_op| pmaddwd)     => pure (mkConst ``AvxOperation.pmaddwd)
+  | `(x64_avx_op| pmaddubsw)   => pure (mkConst ``AvxOperation.pmaddubsw)
+  | `(x64_avx_op| pmulhrsw)    => pure (mkConst ``AvxOperation.pmulhrsw)
+  | `(x64_avx_op| pminub)      => pure (mkConst ``AvxOperation.pminub)
+  | `(x64_avx_op| pminuw)      => pure (mkConst ``AvxOperation.pminuw)
+  | `(x64_avx_op| pminud)      => pure (mkConst ``AvxOperation.pminud)
+  | `(x64_avx_op| pminsb)      => pure (mkConst ``AvxOperation.pminsb)
+  | `(x64_avx_op| pminsw)      => pure (mkConst ``AvxOperation.pminsw)
+  | `(x64_avx_op| pminsd)      => pure (mkConst ``AvxOperation.pminsd)
+  | `(x64_avx_op| pmaxub)      => pure (mkConst ``AvxOperation.pmaxub)
+  | `(x64_avx_op| pmaxuw)      => pure (mkConst ``AvxOperation.pmaxuw)
+  | `(x64_avx_op| pmaxud)      => pure (mkConst ``AvxOperation.pmaxud)
+  | `(x64_avx_op| pmaxsb)      => pure (mkConst ``AvxOperation.pmaxsb)
+  | `(x64_avx_op| pmaxsw)      => pure (mkConst ``AvxOperation.pmaxsw)
+  | `(x64_avx_op| pmaxsd)      => pure (mkConst ``AvxOperation.pmaxsd)
   | `(x64_avx_op| sha256msg1)  => pure (mkConst ``AvxOperation.sha256msg1)
   | `(x64_avx_op| sha256msg2)  => pure (mkConst ``AvxOperation.sha256msg2)
   | `(x64_avx_op| vmovdqu32)   => pure (mkConst ``AvxOperation.vmovdqu32)
@@ -586,6 +607,33 @@ def elabAvxOp (stx : TSyntax `x64_avx_op) : TermElabM Expr := withRef stx do
     | "add",   "ps" => pure (mkConst ``AvxOperation.addps)
     | "sub",   "ps" => pure (mkConst ``AvxOperation.subps)
     | _, _          => throwError "invalid AVX mnemonic"
+
+/-- The `AvxOperation` constructor of an `x64_avx3_op`. -/
+def elabAvx3Op (stx : TSyntax `x64_avx3_op) : TermElabM Expr := withRef stx do
+  match stx with
+  | `(x64_avx3_op| vpaddd)     => pure (mkConst ``AvxOperation.vpaddd)
+  | `(x64_avx3_op| vpmullw)    => pure (mkConst ``AvxOperation.vpmullw)
+  | `(x64_avx3_op| vpmulhw)    => pure (mkConst ``AvxOperation.vpmulhw)
+  | `(x64_avx3_op| vpmulhuw)   => pure (mkConst ``AvxOperation.vpmulhuw)
+  | `(x64_avx3_op| vpmulld)    => pure (mkConst ``AvxOperation.vpmulld)
+  | `(x64_avx3_op| vpmuludq)   => pure (mkConst ``AvxOperation.vpmuludq)
+  | `(x64_avx3_op| vpmuldq)    => pure (mkConst ``AvxOperation.vpmuldq)
+  | `(x64_avx3_op| vpmaddwd)   => pure (mkConst ``AvxOperation.vpmaddwd)
+  | `(x64_avx3_op| vpmaddubsw) => pure (mkConst ``AvxOperation.vpmaddubsw)
+  | `(x64_avx3_op| vpmulhrsw)  => pure (mkConst ``AvxOperation.vpmulhrsw)
+  | `(x64_avx3_op| vpminub)    => pure (mkConst ``AvxOperation.vpminub)
+  | `(x64_avx3_op| vpminuw)    => pure (mkConst ``AvxOperation.vpminuw)
+  | `(x64_avx3_op| vpminud)    => pure (mkConst ``AvxOperation.vpminud)
+  | `(x64_avx3_op| vpminsb)    => pure (mkConst ``AvxOperation.vpminsb)
+  | `(x64_avx3_op| vpminsw)    => pure (mkConst ``AvxOperation.vpminsw)
+  | `(x64_avx3_op| vpminsd)    => pure (mkConst ``AvxOperation.vpminsd)
+  | `(x64_avx3_op| vpmaxub)    => pure (mkConst ``AvxOperation.vpmaxub)
+  | `(x64_avx3_op| vpmaxuw)    => pure (mkConst ``AvxOperation.vpmaxuw)
+  | `(x64_avx3_op| vpmaxud)    => pure (mkConst ``AvxOperation.vpmaxud)
+  | `(x64_avx3_op| vpmaxsb)    => pure (mkConst ``AvxOperation.vpmaxsb)
+  | `(x64_avx3_op| vpmaxsw)    => pure (mkConst ``AvxOperation.vpmaxsw)
+  | `(x64_avx3_op| vpmaxsd)    => pure (mkConst ``AvxOperation.vpmaxsd)
+  | _                          => throwError "invalid AVX 3-operand mnemonic"
 
 /-- The `AvxOperation` constructor of an `x64_avx_imm_op`. -/
 def elabAvxImmOp (stx : TSyntax `x64_avx_imm_op) : TermElabM Expr := withRef stx do
@@ -741,12 +789,13 @@ def elabInstr (stx : TSyntax `x64_instr) : TermElabM Expr := withRef stx do
       let src ← elabAvxRegOrMem src
       let dst ← elabAvxRegOrMem dst
       mkAppWidth (mkConst ``AvxOperation.sha256rnds2) #[dst, src]
-  | `(x64_instr| vpaddd $src2:x64_avx_operand, $src1:x64_avx_operand, $dst:x64_avx_operand) =>
+  | `(x64_instr| $op:x64_avx3_op $src2:x64_avx_operand, $src1:x64_avx_operand, $dst:x64_avx_operand) =>
     mkAvxInstr do
+      let mk ← elabAvx3Op op
       let src2 ← elabAvxRegOrMem src2
       let src1 ← elabAvxRegOrMem src1
       let dst ← elabAvxRegOrMem dst
-      mkAppWidth (mkConst ``AvxOperation.vpaddd) #[dst, src1, src2]
+      mkAppWidth mk #[dst, src1, src2]
   | `(x64_instr| $op:x64_avx_imm_op $imm:x64_imm, $src:x64_avx_operand, $dst:x64_avx_operand) =>
     mkAvxInstr do
       let mk ← elabAvxImmOp op

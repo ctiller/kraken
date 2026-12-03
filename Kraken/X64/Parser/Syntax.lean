@@ -328,6 +328,48 @@ syntax &"movdqa" : x64_avx_op
 syntax &"paddd" : x64_avx_op
 /-- Packed shuffle bytes (SSSE3). -/
 syntax &"pshufb" : x64_avx_op
+/-- Multiply packed 16-bit integers, low 16 bits (SSE2). -/
+syntax &"pmullw" : x64_avx_op
+/-- Multiply packed signed 16-bit integers, high 16 bits (SSE2). -/
+syntax &"pmulhw" : x64_avx_op
+/-- Multiply packed unsigned 16-bit integers, high 16 bits (SSE2). -/
+syntax &"pmulhuw" : x64_avx_op
+/-- Multiply packed 32-bit integers, low 32 bits (SSE4.1). -/
+syntax &"pmulld" : x64_avx_op
+/-- Multiply packed unsigned 32-bit even lanes to 64-bit integers (SSE2). -/
+syntax &"pmuludq" : x64_avx_op
+/-- Multiply packed signed 32-bit even lanes to 64-bit integers (SSE4.1). -/
+syntax &"pmuldq" : x64_avx_op
+/-- Multiply and add packed signed 16-bit integers (SSE2). -/
+syntax &"pmaddwd" : x64_avx_op
+/-- Multiply unsigned and signed bytes and add pairs with signed saturation (SSSE3). -/
+syntax &"pmaddubsw" : x64_avx_op
+/-- Packed multiply high with round and scale (SSSE3). -/
+syntax &"pmulhrsw" : x64_avx_op
+/-- Minimum of packed unsigned bytes (SSE2). -/
+syntax &"pminub" : x64_avx_op
+/-- Minimum of packed unsigned words (SSE4.1). -/
+syntax &"pminuw" : x64_avx_op
+/-- Minimum of packed unsigned dwords (SSE4.1). -/
+syntax &"pminud" : x64_avx_op
+/-- Minimum of packed signed bytes (SSE4.1). -/
+syntax &"pminsb" : x64_avx_op
+/-- Minimum of packed signed words (SSE2). -/
+syntax &"pminsw" : x64_avx_op
+/-- Minimum of packed signed dwords (SSE4.1). -/
+syntax &"pminsd" : x64_avx_op
+/-- Maximum of packed unsigned bytes (SSE2). -/
+syntax &"pmaxub" : x64_avx_op
+/-- Maximum of packed unsigned words (SSE4.1). -/
+syntax &"pmaxuw" : x64_avx_op
+/-- Maximum of packed unsigned dwords (SSE4.1). -/
+syntax &"pmaxud" : x64_avx_op
+/-- Maximum of packed signed bytes (SSE4.1). -/
+syntax &"pmaxsb" : x64_avx_op
+/-- Maximum of packed signed words (SSE2). -/
+syntax &"pmaxsw" : x64_avx_op
+/-- Maximum of packed signed dwords (SSE4.1). -/
+syntax &"pmaxsd" : x64_avx_op
 /-- Perform an intermediate calculation for the next four SHA-256 message dwords. -/
 syntax &"sha256msg1" : x64_avx_op
 /-- Perform a final calculation for the next four SHA-256 message dwords. -/
@@ -336,6 +378,53 @@ syntax &"sha256msg2" : x64_avx_op
 syntax &"vmovdqu32" : x64_avx_op
 /-- Move aligned packed 32-bit integer values (AVX-512). -/
 syntax &"vmovdqa32" : x64_avx_op
+
+/-- AVX 3-operand vector instruction mnemonics (`src2, src1, dst`). -/
+declare_syntax_cat x64_avx3_op (behavior := both)
+/-- Add packed 32-bit integers (AVX/AVX2/AVX-512). -/
+syntax &"vpaddd" : x64_avx3_op
+/-- Multiply packed 16-bit integers, low 16 bits (AVX/AVX2). -/
+syntax &"vpmullw" : x64_avx3_op
+/-- Multiply packed signed 16-bit integers, high 16 bits (AVX/AVX2). -/
+syntax &"vpmulhw" : x64_avx3_op
+/-- Multiply packed unsigned 16-bit integers, high 16 bits (AVX/AVX2). -/
+syntax &"vpmulhuw" : x64_avx3_op
+/-- Multiply packed 32-bit integers, low 32 bits (AVX/AVX2). -/
+syntax &"vpmulld" : x64_avx3_op
+/-- Multiply packed unsigned 32-bit even lanes to 64-bit integers (AVX/AVX2). -/
+syntax &"vpmuludq" : x64_avx3_op
+/-- Multiply packed signed 32-bit even lanes to 64-bit integers (AVX/AVX2). -/
+syntax &"vpmuldq" : x64_avx3_op
+/-- Multiply and add packed signed 16-bit integers (AVX/AVX2). -/
+syntax &"vpmaddwd" : x64_avx3_op
+/-- Multiply unsigned and signed bytes and add pairs with signed saturation (AVX/AVX2). -/
+syntax &"vpmaddubsw" : x64_avx3_op
+/-- Packed multiply high with round and scale (AVX/AVX2). -/
+syntax &"vpmulhrsw" : x64_avx3_op
+/-- Minimum of packed unsigned bytes (AVX/AVX2). -/
+syntax &"vpminub" : x64_avx3_op
+/-- Minimum of packed unsigned words (AVX/AVX2). -/
+syntax &"vpminuw" : x64_avx3_op
+/-- Minimum of packed unsigned dwords (AVX/AVX2). -/
+syntax &"vpminud" : x64_avx3_op
+/-- Minimum of packed signed bytes (AVX/AVX2). -/
+syntax &"vpminsb" : x64_avx3_op
+/-- Minimum of packed signed words (AVX/AVX2). -/
+syntax &"vpminsw" : x64_avx3_op
+/-- Minimum of packed signed dwords (AVX/AVX2). -/
+syntax &"vpminsd" : x64_avx3_op
+/-- Maximum of packed unsigned bytes (AVX/AVX2). -/
+syntax &"vpmaxub" : x64_avx3_op
+/-- Maximum of packed unsigned words (AVX/AVX2). -/
+syntax &"vpmaxuw" : x64_avx3_op
+/-- Maximum of packed unsigned dwords (AVX/AVX2). -/
+syntax &"vpmaxud" : x64_avx3_op
+/-- Maximum of packed signed bytes (AVX/AVX2). -/
+syntax &"vpmaxsb" : x64_avx3_op
+/-- Maximum of packed signed words (AVX/AVX2). -/
+syntax &"vpmaxsw" : x64_avx3_op
+/-- Maximum of packed signed dwords (AVX/AVX2). -/
+syntax &"vpmaxsd" : x64_avx3_op
 
 /-- SSE/AVX vector instruction mnemonics taking an 8-bit immediate (`$imm, src, dst`). -/
 declare_syntax_cat x64_avx_imm_op (behavior := both)
@@ -439,7 +528,7 @@ syntax withPosition(x64_lea_op ppSpace lineEq x64_mem ", " lineEq x64_reg) : x64
 syntax withPosition(x64_avx_op ppSpace lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
 syntax withPosition(&"sha256rnds2" ppSpace lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
 syntax withPosition(&"sha256rnds2" ppSpace lineEq x64_avx_reg ", "  x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
-syntax withPosition(&"vpaddd" ppSpace lineEq x64_avx_operand ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
+syntax withPosition(x64_avx3_op ppSpace lineEq x64_avx_operand ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
 syntax withPosition(x64_avx_imm_op ppSpace lineEq x64_imm ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
 syntax withPosition(&"vpternlogd" ppSpace lineEq x64_imm ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
 syntax (priority := low) withPosition(x64_vmov_gp_op ppSpace lineEq x64_avx_reg ", " lineEq x64_avx_reg) : x64_instr

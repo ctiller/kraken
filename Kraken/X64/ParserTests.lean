@@ -963,6 +963,52 @@ vprord $7, %zmm7, %zmm8
 vpsrld $3, %xmm9, %xmm10
 vpternlogd $0xca, %zmm11, %zmm12, %zmm13
 vpternlogd $0x96, 64(%rsp), %zmm14, %zmm31
+⸩,
+    ⸨prog|
+pmullw %xmm1, %xmm0
+pmulhw (%rsp), %xmm0
+pmulhuw %xmm2, %xmm3
+pmulld 16(%rsp), %xmm4
+pmuludq %xmm5, %xmm6
+pmuldq (%rax), %xmm7
+pmaddwd %xmm8, %xmm9
+pmaddubsw 32(%rsp), %xmm10
+pmulhrsw %xmm11, %xmm12
+pminub %xmm1, %xmm0
+pminuw (%rsp), %xmm2
+pminud %xmm3, %xmm4
+pminsb 16(%rsp), %xmm5
+pminsw %xmm6, %xmm7
+pminsd (%rax), %xmm8
+pmaxub %xmm9, %xmm10
+pmaxuw 32(%rsp), %xmm11
+pmaxud %xmm12, %xmm13
+pmaxsb %xmm14, %xmm15
+pmaxsw (%rsp), %xmm0
+pmaxsd %xmm1, %xmm2
+⸩,
+    ⸨prog|
+vpmullw %xmm1, %xmm0, %xmm2
+vpmulhw (%rsp), %ymm3, %ymm4
+vpmulhuw %ymm5, %ymm6, %ymm7
+vpmulld 16(%rsp), %xmm8, %xmm9
+vpmuludq %ymm10, %ymm11, %ymm12
+vpmuldq (%rax), %ymm13, %ymm14
+vpmaddwd %xmm0, %xmm1, %xmm2
+vpmaddubsw 32(%rsp), %ymm3, %ymm4
+vpmulhrsw %ymm5, %ymm6, %ymm7
+vpminub %xmm1, %xmm0, %xmm2
+vpminuw (%rsp), %ymm3, %ymm4
+vpminud %ymm5, %ymm6, %ymm7
+vpminsb 16(%rsp), %xmm8, %xmm9
+vpminsw %ymm10, %ymm11, %ymm12
+vpminsd (%rax), %ymm13, %ymm14
+vpmaxub %xmm0, %xmm1, %xmm2
+vpmaxuw 32(%rsp), %ymm3, %ymm4
+vpmaxud %ymm5, %ymm6, %ymm7
+vpmaxsb %xmm8, %xmm9, %xmm10
+vpmaxsw (%rsp), %ymm11, %ymm12
+vpmaxsd %ymm13, %ymm14, %ymm15
 ⸩
   ].allM agreesWithCombinatorParser
 
@@ -1005,6 +1051,97 @@ info: ⸨prog|
   vprord $7, %zmm7, %zmm8
   vpsrld $3, %xmm9, %xmm10
   vpternlogd $0xca, %zmm11, %zmm12, %zmm13
+⸩
+
+/--
+info: ⸨prog|
+  pmullw %xmm1, %xmm0
+  pmulhw (%rsp), %xmm0
+  pmulhuw %xmm2, %xmm3
+  pmulld 16(%rsp), %xmm4
+  pmuludq %xmm5, %xmm6
+  pmuldq (%rax), %xmm7
+  pmaddwd %xmm8, %xmm9
+  pmaddubsw 32(%rsp), %xmm10
+  pmulhrsw %xmm11, %xmm12
+  pminub %xmm1, %xmm0
+  pminuw (%rsp), %xmm2
+  pminud %xmm3, %xmm4
+  pminsb 16(%rsp), %xmm5
+  pminsw %xmm6, %xmm7
+  pminsd (%rax), %xmm8
+  pmaxub %xmm9, %xmm10
+  pmaxuw 32(%rsp), %xmm11
+  pmaxud %xmm12, %xmm13
+  pmaxsb %xmm14, %xmm15
+  pmaxsw (%rsp), %xmm0
+  pmaxsd %xmm1, %xmm2
+  vpmullw %xmm1, %xmm0, %xmm2
+  vpmulhw (%rsp), %ymm3, %ymm4
+  vpmulhuw %ymm5, %ymm6, %ymm7
+  vpmulld 16(%rsp), %xmm8, %xmm9
+  vpmuludq %ymm10, %ymm11, %ymm12
+  vpmuldq (%rax), %ymm13, %ymm14
+  vpmaddwd %xmm0, %xmm1, %xmm2
+  vpmaddubsw 32(%rsp), %ymm3, %ymm4
+  vpmulhrsw %ymm5, %ymm6, %ymm7
+  vpminub %xmm1, %xmm0, %xmm2
+  vpminuw (%rsp), %ymm3, %ymm4
+  vpminud %ymm5, %ymm6, %ymm7
+  vpminsb 16(%rsp), %xmm8, %xmm9
+  vpminsw %ymm10, %ymm11, %ymm12
+  vpminsd (%rax), %ymm13, %ymm14
+  vpmaxub %xmm0, %xmm1, %xmm2
+  vpmaxuw 32(%rsp), %ymm3, %ymm4
+  vpmaxud %ymm5, %ymm6, %ymm7
+  vpmaxsb %xmm8, %xmm9, %xmm10
+  vpmaxsw (%rsp), %ymm11, %ymm12
+  vpmaxsd %ymm13, %ymm14, %ymm15⸩ : List _root_.Directive
+-/
+#guard_msgs in
+#check ⸨prog|
+  pmullw %xmm1, %xmm0
+  pmulhw (%rsp), %xmm0
+  pmulhuw %xmm2, %xmm3
+  pmulld 16(%rsp), %xmm4
+  pmuludq %xmm5, %xmm6
+  pmuldq (%rax), %xmm7
+  pmaddwd %xmm8, %xmm9
+  pmaddubsw 32(%rsp), %xmm10
+  pmulhrsw %xmm11, %xmm12
+  pminub %xmm1, %xmm0
+  pminuw (%rsp), %xmm2
+  pminud %xmm3, %xmm4
+  pminsb 16(%rsp), %xmm5
+  pminsw %xmm6, %xmm7
+  pminsd (%rax), %xmm8
+  pmaxub %xmm9, %xmm10
+  pmaxuw 32(%rsp), %xmm11
+  pmaxud %xmm12, %xmm13
+  pmaxsb %xmm14, %xmm15
+  pmaxsw (%rsp), %xmm0
+  pmaxsd %xmm1, %xmm2
+  vpmullw %xmm1, %xmm0, %xmm2
+  vpmulhw (%rsp), %ymm3, %ymm4
+  vpmulhuw %ymm5, %ymm6, %ymm7
+  vpmulld 16(%rsp), %xmm8, %xmm9
+  vpmuludq %ymm10, %ymm11, %ymm12
+  vpmuldq (%rax), %ymm13, %ymm14
+  vpmaddwd %xmm0, %xmm1, %xmm2
+  vpmaddubsw 32(%rsp), %ymm3, %ymm4
+  vpmulhrsw %ymm5, %ymm6, %ymm7
+  vpminub %xmm1, %xmm0, %xmm2
+  vpminuw (%rsp), %ymm3, %ymm4
+  vpminud %ymm5, %ymm6, %ymm7
+  vpminsb 16(%rsp), %xmm8, %xmm9
+  vpminsw %ymm10, %ymm11, %ymm12
+  vpminsd (%rax), %ymm13, %ymm14
+  vpmaxub %xmm0, %xmm1, %xmm2
+  vpmaxuw 32(%rsp), %ymm3, %ymm4
+  vpmaxud %ymm5, %ymm6, %ymm7
+  vpmaxsb %xmm8, %xmm9, %xmm10
+  vpmaxsw (%rsp), %ymm11, %ymm12
+  vpmaxsd %ymm13, %ymm14, %ymm15
 ⸩
 
 variable (rest : List _root_.Directive) in

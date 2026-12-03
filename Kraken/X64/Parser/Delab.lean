@@ -788,6 +788,13 @@ private def delabAvxBinOp (op : TSyntax `x64_avx_op) (aw : Width) : X64DelabM (T
   unless avxOperandDeterminesWidth src || avxOperandDeterminesWidth dst do failure
   `(x64_instr| $op:x64_avx_op $src:x64_avx_operand, $dst:x64_avx_operand)
 
+private def delabAvxTernOp (op : TSyntax `x64_avx3_op) (aw : Width) : X64DelabM (TSyntax `x64_instr) := do
+  let dst ← withNaryArg 1 (delabAvxRegOrMem aw)
+  let src1 ← withNaryArg 2 (delabAvxRegOrMem aw)
+  let src2 ← withNaryArg 3 (delabAvxRegOrMem aw)
+  unless [src2, src1, dst].any avxOperandDeterminesWidth do failure
+  `(x64_instr| $op:x64_avx3_op $src2:x64_avx_operand, $src1:x64_avx_operand, $dst:x64_avx_operand)
+
 private def delabAvxImmOp (op : TSyntax `x64_avx_imm_op) (aw : Width) : X64DelabM (TSyntax `x64_instr) := do
   let dst ← withNaryArg 1 (delabAvxRegOrMem aw)
   let src ← withNaryArg 2 (delabAvxRegOrMem aw)
@@ -814,6 +821,27 @@ private def delabAvxOperation (aw : Width) (w? : Option AvxWidth) : X64DelabM (T
   | AvxOperation.movdqa      _ _ _ => delabAvxBinOp (← `(x64_avx_op| movdqa))      aw
   | AvxOperation.paddd       _ _ _ => delabAvxBinOp (← `(x64_avx_op| paddd))       aw
   | AvxOperation.pshufb      _ _ _ => delabAvxBinOp (← `(x64_avx_op| pshufb))      aw
+  | AvxOperation.pmullw      _ _ _ => delabAvxBinOp (← `(x64_avx_op| pmullw))      aw
+  | AvxOperation.pmulhw      _ _ _ => delabAvxBinOp (← `(x64_avx_op| pmulhw))      aw
+  | AvxOperation.pmulhuw     _ _ _ => delabAvxBinOp (← `(x64_avx_op| pmulhuw))     aw
+  | AvxOperation.pmulld      _ _ _ => delabAvxBinOp (← `(x64_avx_op| pmulld))      aw
+  | AvxOperation.pmuludq     _ _ _ => delabAvxBinOp (← `(x64_avx_op| pmuludq))     aw
+  | AvxOperation.pmuldq      _ _ _ => delabAvxBinOp (← `(x64_avx_op| pmuldq))      aw
+  | AvxOperation.pmaddwd     _ _ _ => delabAvxBinOp (← `(x64_avx_op| pmaddwd))     aw
+  | AvxOperation.pmaddubsw   _ _ _ => delabAvxBinOp (← `(x64_avx_op| pmaddubsw))   aw
+  | AvxOperation.pmulhrsw    _ _ _ => delabAvxBinOp (← `(x64_avx_op| pmulhrsw))    aw
+  | AvxOperation.pminub      _ _ _ => delabAvxBinOp (← `(x64_avx_op| pminub))      aw
+  | AvxOperation.pminuw      _ _ _ => delabAvxBinOp (← `(x64_avx_op| pminuw))      aw
+  | AvxOperation.pminud      _ _ _ => delabAvxBinOp (← `(x64_avx_op| pminud))      aw
+  | AvxOperation.pminsb      _ _ _ => delabAvxBinOp (← `(x64_avx_op| pminsb))      aw
+  | AvxOperation.pminsw      _ _ _ => delabAvxBinOp (← `(x64_avx_op| pminsw))      aw
+  | AvxOperation.pminsd      _ _ _ => delabAvxBinOp (← `(x64_avx_op| pminsd))      aw
+  | AvxOperation.pmaxub      _ _ _ => delabAvxBinOp (← `(x64_avx_op| pmaxub))      aw
+  | AvxOperation.pmaxuw      _ _ _ => delabAvxBinOp (← `(x64_avx_op| pmaxuw))      aw
+  | AvxOperation.pmaxud      _ _ _ => delabAvxBinOp (← `(x64_avx_op| pmaxud))      aw
+  | AvxOperation.pmaxsb      _ _ _ => delabAvxBinOp (← `(x64_avx_op| pmaxsb))      aw
+  | AvxOperation.pmaxsw      _ _ _ => delabAvxBinOp (← `(x64_avx_op| pmaxsw))      aw
+  | AvxOperation.pmaxsd      _ _ _ => delabAvxBinOp (← `(x64_avx_op| pmaxsd))      aw
   | AvxOperation.sha256rnds2 _ _ _ =>
     let dst ← withNaryArg 1 (delabAvxRegOrMem aw)
     let src ← withNaryArg 2 (delabAvxRegOrMem aw)
@@ -824,12 +852,28 @@ private def delabAvxOperation (aw : Width) (w? : Option AvxWidth) : X64DelabM (T
   | AvxOperation.sha256msg2  _ _ _ => delabAvxBinOp (← `(x64_avx_op| sha256msg2))  aw
   | AvxOperation.vmovdqu32   _ _ _ => delabAvxBinOp (← `(x64_avx_op| vmovdqu32))   aw
   | AvxOperation.vmovdqa32   _ _ _ => delabAvxBinOp (← `(x64_avx_op| vmovdqa32))   aw
-  | AvxOperation.vpaddd _ _ _ _ =>
-    let dst ← withNaryArg 1 (delabAvxRegOrMem aw)
-    let src1 ← withNaryArg 2 (delabAvxRegOrMem aw)
-    let src2 ← withNaryArg 3 (delabAvxRegOrMem aw)
-    unless [src2, src1, dst].any avxOperandDeterminesWidth do failure
-    `(x64_instr| vpaddd $src2:x64_avx_operand, $src1:x64_avx_operand, $dst:x64_avx_operand)
+  | AvxOperation.vpaddd     _ _ _ _ => delabAvxTernOp (← `(x64_avx3_op| vpaddd))     aw
+  | AvxOperation.vpmullw    _ _ _ _ => delabAvxTernOp (← `(x64_avx3_op| vpmullw))    aw
+  | AvxOperation.vpmulhw    _ _ _ _ => delabAvxTernOp (← `(x64_avx3_op| vpmulhw))    aw
+  | AvxOperation.vpmulhuw   _ _ _ _ => delabAvxTernOp (← `(x64_avx3_op| vpmulhuw))   aw
+  | AvxOperation.vpmulld    _ _ _ _ => delabAvxTernOp (← `(x64_avx3_op| vpmulld))    aw
+  | AvxOperation.vpmuludq   _ _ _ _ => delabAvxTernOp (← `(x64_avx3_op| vpmuludq))   aw
+  | AvxOperation.vpmuldq    _ _ _ _ => delabAvxTernOp (← `(x64_avx3_op| vpmuldq))    aw
+  | AvxOperation.vpmaddwd   _ _ _ _ => delabAvxTernOp (← `(x64_avx3_op| vpmaddwd))   aw
+  | AvxOperation.vpmaddubsw _ _ _ _ => delabAvxTernOp (← `(x64_avx3_op| vpmaddubsw)) aw
+  | AvxOperation.vpmulhrsw  _ _ _ _ => delabAvxTernOp (← `(x64_avx3_op| vpmulhrsw))  aw
+  | AvxOperation.vpminub    _ _ _ _ => delabAvxTernOp (← `(x64_avx3_op| vpminub))    aw
+  | AvxOperation.vpminuw    _ _ _ _ => delabAvxTernOp (← `(x64_avx3_op| vpminuw))    aw
+  | AvxOperation.vpminud    _ _ _ _ => delabAvxTernOp (← `(x64_avx3_op| vpminud))    aw
+  | AvxOperation.vpminsb    _ _ _ _ => delabAvxTernOp (← `(x64_avx3_op| vpminsb))    aw
+  | AvxOperation.vpminsw    _ _ _ _ => delabAvxTernOp (← `(x64_avx3_op| vpminsw))    aw
+  | AvxOperation.vpminsd    _ _ _ _ => delabAvxTernOp (← `(x64_avx3_op| vpminsd))    aw
+  | AvxOperation.vpmaxub    _ _ _ _ => delabAvxTernOp (← `(x64_avx3_op| vpmaxub))    aw
+  | AvxOperation.vpmaxuw    _ _ _ _ => delabAvxTernOp (← `(x64_avx3_op| vpmaxuw))    aw
+  | AvxOperation.vpmaxud    _ _ _ _ => delabAvxTernOp (← `(x64_avx3_op| vpmaxud))    aw
+  | AvxOperation.vpmaxsb    _ _ _ _ => delabAvxTernOp (← `(x64_avx3_op| vpmaxsb))    aw
+  | AvxOperation.vpmaxsw    _ _ _ _ => delabAvxTernOp (← `(x64_avx3_op| vpmaxsw))    aw
+  | AvxOperation.vpmaxsd    _ _ _ _ => delabAvxTernOp (← `(x64_avx3_op| vpmaxsd))    aw
   | AvxOperation.pshufd  _ _ _ _ => delabAvxImmOp (← `(x64_avx_imm_op| pshufd))  aw
   | AvxOperation.palignr _ _ _ _ => delabAvxImmOp (← `(x64_avx_imm_op| palignr)) aw
   | AvxOperation.pblendw _ _ _ _ => delabAvxImmOp (← `(x64_avx_imm_op| pblendw)) aw

@@ -240,6 +240,52 @@ def BitVec.alignBytes {w : Nat} (hi lo : BitVec w) (imm : BitVec 8) : BitVec w :
 def BitVec.blendWords {w : Nat} (a b : BitVec w) (imm : BitVec 8) : BitVec w :=
   BitVec.ofLanes w 16 fun i => if imm.getLsbD (i % 8) then b.lane 16 i else a.lane 16 i
 
+/-- `v` saturated to the signed range of `k` bits. -/
+def BitVec.satS (k : Nat) (v : Int) : BitVec k :=
+  .ofInt k (max (-(2 ^ (k - 1))) (min (2 ^ (k - 1) - 1) v))
+
+/-- Signed minimum of two `k`-bit vectors. -/
+def BitVec.smin {k : Nat} (a b : BitVec k) : BitVec k :=
+  if a.sle b then a else b
+
+/-- Signed maximum of two `k`-bit vectors. -/
+def BitVec.smax {k : Nat} (a b : BitVec k) : BitVec k :=
+  if a.sle b then b else a
+
+/-- High 16 bits of the signed 16×16→32-bit product of each word lane. -/
+def BitVec.pmulhw {w : Nat} (a b : BitVec w) : BitVec w :=
+  BitVec.packedBinOp 16 (fun a b => (BitVec.ofInt 32 (a.toInt * b.toInt)).extractLsb' 16 16) a b
+
+/-- High 16 bits of the unsigned 16×16→32-bit product of each word lane. -/
+def BitVec.pmulhuw {w : Nat} (a b : BitVec w) : BitVec w :=
+  BitVec.packedBinOp 16 (fun a b => (BitVec.ofNat 32 (a.toNat * b.toNat)).extractLsb' 16 16) a b
+
+/-- Unsigned 32×32→64-bit product of even dword lanes (`2i`), ignoring odd dwords. -/
+def BitVec.pmuludq {w : Nat} (a b : BitVec w) : BitVec w :=
+  BitVec.ofLanes w 64 fun i =>
+    BitVec.ofNat 64 ((a.lane 32 (2 * i)).toNat * (b.lane 32 (2 * i)).toNat)
+
+/-- Signed 32×32→64-bit product of even dword lanes (`2i`), ignoring odd dwords. -/
+def BitVec.pmuldq {w : Nat} (a b : BitVec w) : BitVec w :=
+  BitVec.ofLanes w 64 fun i =>
+    BitVec.ofInt 64 ((a.lane 32 (2 * i)).toInt * (b.lane 32 (2 * i)).toInt)
+
+/-- Multiply pairs of signed words and add adjacent products into wrapping 32-bit lanes. -/
+def BitVec.pmaddwd {w : Nat} (a b : BitVec w) : BitVec w :=
+  BitVec.ofLanes w 32 fun i =>
+    BitVec.ofInt 32 ((a.lane 16 (2 * i)).toInt * (b.lane 16 (2 * i)).toInt +
+                     (a.lane 16 (2 * i + 1)).toInt * (b.lane 16 (2 * i + 1)).toInt)
+
+/-- Multiply unsigned bytes of `a` by signed bytes of `b`, summing pairs with signed 16-bit saturation. -/
+def BitVec.pmaddubsw {w : Nat} (a b : BitVec w) : BitVec w :=
+  BitVec.ofLanes w 16 fun i =>
+    BitVec.satS 16 (((a.lane 8 (2 * i)).toNat : Int) * (b.lane 8 (2 * i)).toInt +
+                    ((a.lane 8 (2 * i + 1)).toNat : Int) * (b.lane 8 (2 * i + 1)).toInt)
+
+/-- Signed 16×16 multiply, scaled right by 15 with half-up rounding (`(((a * b) >>> 14) + 1)[16:1]`). -/
+def BitVec.pmulhrsw {w : Nat} (a b : BitVec w) : BitVec w :=
+  BitVec.packedBinOp 16 (fun a b => (BitVec.ofInt 32 (((a.toInt * b.toInt) >>> 14) + 1)).extractLsb' 1 16) a b
+
 namespace Sha256
 
 /-- The round mixing of the first working word. -/
@@ -992,6 +1038,27 @@ match i with
     dst.interp s p (fun a s =>
     imm.interp p (fun imm =>
       s.setAvxLegacy dst (a.blendWords b (imm.toBitVec.take 8)) p next)))
+  | .pmullw dst src => legacyBin (BitVec.packedBinOp 16 (· * ·)) dst src
+  | .pmulhw dst src => legacyBin BitVec.pmulhw dst src
+  | .pmulhuw dst src => legacyBin BitVec.pmulhuw dst src
+  | .pmulld dst src => legacyBin (BitVec.packedBinOp 32 (· * ·)) dst src
+  | .pmuludq dst src => legacyBin BitVec.pmuludq dst src
+  | .pmuldq dst src => legacyBin BitVec.pmuldq dst src
+  | .pmaddwd dst src => legacyBin BitVec.pmaddwd dst src
+  | .pmaddubsw dst src => legacyBin BitVec.pmaddubsw dst src
+  | .pmulhrsw dst src => legacyBin BitVec.pmulhrsw dst src
+  | .pminub dst src => legacyBin (BitVec.packedBinOp 8 min) dst src
+  | .pminuw dst src => legacyBin (BitVec.packedBinOp 16 min) dst src
+  | .pminud dst src => legacyBin (BitVec.packedBinOp 32 min) dst src
+  | .pminsb dst src => legacyBin (BitVec.packedBinOp 8 BitVec.smin) dst src
+  | .pminsw dst src => legacyBin (BitVec.packedBinOp 16 BitVec.smin) dst src
+  | .pminsd dst src => legacyBin (BitVec.packedBinOp 32 BitVec.smin) dst src
+  | .pmaxub dst src => legacyBin (BitVec.packedBinOp 8 max) dst src
+  | .pmaxuw dst src => legacyBin (BitVec.packedBinOp 16 max) dst src
+  | .pmaxud dst src => legacyBin (BitVec.packedBinOp 32 max) dst src
+  | .pmaxsb dst src => legacyBin (BitVec.packedBinOp 8 BitVec.smax) dst src
+  | .pmaxsw dst src => legacyBin (BitVec.packedBinOp 16 BitVec.smax) dst src
+  | .pmaxsd dst src => legacyBin (BitVec.packedBinOp 32 BitVec.smax) dst src
   | .vmovdqu dst src => src.interp s p (fun val s => s.setAvx dst val p next)
   | .vmovIn _ dst src => src.interp s p (fun v s => next (s.setAvxReg dst (v.zeroExtend _)))
   | .vmovOut n dst src => s.set dst ((s.zmms.get src).take n.bits) p next
@@ -1021,6 +1088,27 @@ match i with
     src2.interp s p (fun b s =>
     src1.interp s p (fun a s =>
       s.setAvx dst (BitVec.packedBinOp 32 (· + ·) a b) p next))
+  | .vpmullw dst src1 src2 => vexBin (BitVec.packedBinOp 16 (· * ·)) dst src1 src2
+  | .vpmulhw dst src1 src2 => vexBin BitVec.pmulhw dst src1 src2
+  | .vpmulhuw dst src1 src2 => vexBin BitVec.pmulhuw dst src1 src2
+  | .vpmulld dst src1 src2 => vexBin (BitVec.packedBinOp 32 (· * ·)) dst src1 src2
+  | .vpmuludq dst src1 src2 => vexBin BitVec.pmuludq dst src1 src2
+  | .vpmuldq dst src1 src2 => vexBin BitVec.pmuldq dst src1 src2
+  | .vpmaddwd dst src1 src2 => vexBin BitVec.pmaddwd dst src1 src2
+  | .vpmaddubsw dst src1 src2 => vexBin BitVec.pmaddubsw dst src1 src2
+  | .vpmulhrsw dst src1 src2 => vexBin BitVec.pmulhrsw dst src1 src2
+  | .vpminub dst src1 src2 => vexBin (BitVec.packedBinOp 8 min) dst src1 src2
+  | .vpminuw dst src1 src2 => vexBin (BitVec.packedBinOp 16 min) dst src1 src2
+  | .vpminud dst src1 src2 => vexBin (BitVec.packedBinOp 32 min) dst src1 src2
+  | .vpminsb dst src1 src2 => vexBin (BitVec.packedBinOp 8 BitVec.smin) dst src1 src2
+  | .vpminsw dst src1 src2 => vexBin (BitVec.packedBinOp 16 BitVec.smin) dst src1 src2
+  | .vpminsd dst src1 src2 => vexBin (BitVec.packedBinOp 32 BitVec.smin) dst src1 src2
+  | .vpmaxub dst src1 src2 => vexBin (BitVec.packedBinOp 8 max) dst src1 src2
+  | .vpmaxuw dst src1 src2 => vexBin (BitVec.packedBinOp 16 max) dst src1 src2
+  | .vpmaxud dst src1 src2 => vexBin (BitVec.packedBinOp 32 max) dst src1 src2
+  | .vpmaxsb dst src1 src2 => vexBin (BitVec.packedBinOp 8 BitVec.smax) dst src1 src2
+  | .vpmaxsw dst src1 src2 => vexBin (BitVec.packedBinOp 16 BitVec.smax) dst src1 src2
+  | .vpmaxsd dst src1 src2 => vexBin (BitVec.packedBinOp 32 BitVec.smax) dst src1 src2
   | .vprord dst src imm =>
     src.interp s p (fun a s =>
     imm.interp p (fun imm =>
@@ -1037,6 +1125,15 @@ match i with
     dst.interp s p (fun a s =>
     imm.interp p (fun imm =>
       s.setAvx dst (BitVec.ternaryLogic a b c (imm.toBitVec.take 8)) p next))))
+where
+  legacyBin (f : w.type → w.type → w.type) (dst src : AvxRegOrMem w) : Effects :=
+    src.interp s p (checkAlign := true) fun b s =>
+    dst.interp s p fun a s =>
+      s.setAvxLegacy dst (f a b) p next
+  vexBin (f : w.type → w.type → w.type) (dst src1 src2 : AvxRegOrMem w) : Effects :=
+    src2.interp s p fun b s =>
+    src1.interp s p fun a s =>
+      s.setAvx dst (f a b) p next
 
 @[kstep]
 def Instr.interp
