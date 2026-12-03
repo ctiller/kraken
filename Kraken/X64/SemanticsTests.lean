@@ -79,3 +79,16 @@ private def busy : MachineData :=
     Operation.interp (w := .W64) (.jcc .z "missing_target") ⟨0, 2⟩ { s with status := { s.status with zf := true } } (fun st => .done ⟨st, 2⟩) (fun a st => .done ⟨st, a⟩)) with
   | .resolve_label l _ => l == "missing_target"
   | _ => false
+
+private def isUnimplemented {w : Width} (op : Operation w) : Bool :=
+  let : AddressSize := ⟨.W64⟩
+  match op.interp ⟨0, 1⟩ s (fun s => .done ⟨s, 1⟩) (fun _ _ => .unimplemented "jump") with
+  | .unimplemented _ => true
+  | _ => false
+
+#guard isUnimplemented (Operation.movbe (w := .W8) (.reg .al) (.mem ⟨some (.reg .rsp), none, .int64 0⟩))
+#guard isUnimplemented (Operation.movbe (w := .W64) (.reg .rax) (.reg .rbx))
+#guard isUnimplemented (Operation.movbe (w := .W64) (.mem ⟨some (.reg .rsp), none, .int64 0⟩) (.mem ⟨some (.reg .rsp), none, .int64 0⟩))
+#guard isUnimplemented (Operation.crc32 (w := .W64) (w' := .W32) .rax (.reg .ebx))
+#guard isUnimplemented (Operation.crc32 (w := .W32) (w' := .W64) .eax (.reg .rbx))
+#guard isUnimplemented (Operation.crc32 (w := .W16) (w' := .W8) .ax (.reg .bl))

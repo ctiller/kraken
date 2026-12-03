@@ -388,6 +388,16 @@ declare_syntax_cat x64_bswap_op (behavior := both)
 /-- Byte-order swap (endianness reversal). -/
 syntax_affixed (suffixes := lq) "bswap" : x64_bswap_op
 
+/-- Byte-swapping move (`movbe*`) mnemonics taking `(src : RegOrMem, dst : RegOrMem)`. -/
+declare_syntax_cat x64_movbe_op (behavior := both)
+/-- Move data after swapping bytes (`dst ← bswap(src)`). -/
+syntax_affixed (suffixes := wlq) "movbe" : x64_movbe_op
+
+/-- CRC-32C accumulation (`crc32*`) mnemonics taking `(src : RegOrMem, dst : Reg)`. -/
+declare_syntax_cat x64_crc32_op (behavior := both)
+/-- Accumulate CRC-32C checksum into destination register. -/
+syntax_affixed (suffixes := bwlq) "crc32" : x64_crc32_op
+
 /-- Stack push (`push*`) mnemonics (1 operand). -/
 declare_syntax_cat x64_push_op (behavior := both)
 /-- Push operand onto stack. -/
@@ -450,6 +460,8 @@ syntax withPosition(x64_shift_op ppSpace lineEq x64_operand) : x64_instr
 syntax withPosition(x64_shift_op ppSpace lineEq x64_shift_count ", " lineEq x64_operand) : x64_instr
 syntax withPosition(x64_shd_op ppSpace lineEq x64_shift_count ", " lineEq x64_reg ", " lineEq x64_operand) : x64_instr
 syntax withPosition(x64_bswap_op ppSpace lineEq x64_reg) : x64_instr
+syntax withPosition(x64_movbe_op ppSpace lineEq x64_operand ", " lineEq x64_operand) : x64_instr
+syntax withPosition(x64_crc32_op ppSpace lineEq x64_operand ", " lineEq x64_reg) : x64_instr
 syntax withPosition(x64_push_op ppSpace lineEq x64_operand) : x64_instr
 syntax withPosition(x64_pop_op ppSpace lineEq x64_operand) : x64_instr
 syntax x64_string_op : x64_instr

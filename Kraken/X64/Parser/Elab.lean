@@ -809,6 +809,33 @@ def elabInstr (stx : TSyntax `x64_instr) : TermElabM Expr := withRef stx do
       let mk := mkConst ``Operation.bswap
       let dst ← elabReg dst
       mkAppWidth mk #[dst]
+  | `(x64_instr| $op:x64_movbe_op $src:x64_operand, $dst:x64_operand) =>
+    let width? ← evalSuffixWidth? op
+    mkRegularInstr (width? := width?) do
+      let mk := mkConst ``Operation.movbe
+      let src ← elabRegOrMemOperand src
+      let dst ← elabRegOrMemOperand dst
+      if evalWidth? (← instantiateMVars (← getOperandWidth)) == some .W8 then
+        throwErrorAt op "movbe does not support 8-bit operands"
+      if src.isAppOfArity ``RegOrMem.reg 2 && dst.isAppOfArity ``RegOrMem.reg 2 then
+        throwErrorAt op "movbe requires one register and one memory operand"
+      mkAppWidth mk #[dst, src]
+  | `(x64_instr| $op:x64_crc32_op $srcStx:x64_operand, $dst:x64_reg) =>
+    let srcWidth? ← evalSuffixWidth? op
+    mkRegularInstr do
+      let mk := mkConst ``Operation.crc32
+      let (src, wSrc) ← withOperandWidth srcWidth? (elabRegOrMemOperand srcStx)
+      if wSrc.isMVar then
+        throwErrorAt srcStx "crc32 with a memory source requires a size suffix (b, w, l, or q)"
+      let dst ← elabReg dst
+      let d? := evalWidth? (← instantiateMVars (← getOperandWidth))
+      if let some d := d? then
+        unless d == .W32 || d == .W64 do
+          throwError "crc32 destination must be 32- or 64-bit, got {d}"
+      if let (some s, some d) := (evalWidth? wSrc, d?) then
+        unless (d == .W32 && s != .W64) || (d == .W64 && (s == .W8 || s == .W64)) do
+          throwError "invalid crc32 operand widths: {s} source with {d} destination"
+      mkAppWidth mk #[wSrc, dst, src]
   | `(x64_instr| $op:x64_push_op $src:x64_operand) =>
     let width? ← evalSuffixWidth? op
     mkRegularInstr (width? := width?) (ifUndetermined := some .W64) do

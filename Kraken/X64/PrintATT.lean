@@ -76,6 +76,7 @@ def operation {w} (aw : Width) (op : Operation w) : String :=
   | .movzx (w' := w') d x@(.mem _) => s!"movz{suffix w'}{s} {rm aw x}, {rm aw d}"
   | .movsx d x => s!"movsx {rm aw x}, {rm aw d}"
   | .movzx d x => s!"movzx {rm aw x}, {rm aw d}"
+  | .movbe d x => two "movbe" (rm aw x) (rm aw d)
   | .push x => one "push" (operand aw x)
   | .pop d => one "pop" (rm aw d)
   | .movs rep => s!"{stringPrefix aw rep}movs{s}"
@@ -113,6 +114,7 @@ def operation {w} (aw : Width) (op : Operation w) : String :=
   | .rcl d c => two "rcl" (count c) (rm aw d)
   | .rcr d c => two "rcr" (count c) (rm aw d)
   | .bswap d => s!"bswap {reg d}"
+  | .crc32 (w' := w') d x => s!"crc32{suffix w'} {rm aw x}, {reg d}"
   | .cld => "cld"
   | .std => "std"
   | .jcc cc l => s!"j{cc} {l}"

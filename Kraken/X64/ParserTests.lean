@@ -1018,4 +1018,142 @@ info: ⸨prog|
 
 end sse_and_vex
 
+section movbe_and_crc32
+
+run_meta do
+  assert! ← [
+    ⸨prog|
+movbew (%rsp), %ax
+movbel -8(%rsp), %eax
+movbeq 8(%rsp), %rax
+movbew %ax, (%rsp)
+movbel %eax, (%rsp)
+movbeq %rax, -16(%rsp)
+movbel (%esp), %eax
+⸩,
+    ⸨prog|
+crc32b %al, %eax
+crc32b %ah, %eax
+crc32b (%rsp), %eax
+crc32w %ax, %eax
+crc32w (%rsp), %eax
+crc32l %ebx, %eax
+crc32l 4(%rsp), %eax
+crc32b %al, %rax
+crc32b (%rsp), %rax
+crc32q %rbx, %rax
+crc32q 8(%rsp), %rax
+⸩
+  ].allM agreesWithCombinatorParser
+
+/--
+info: ⸨prog|
+  movbew (%rsp), %ax
+  movbel (%rsp), %eax
+  movbeq (%rsp), %rax
+  movbew %ax, (%rsp)
+  movbel %eax, (%rsp)
+  movbeq %rax, (%rsp)⸩ : List _root_.Directive
+-/
+#guard_msgs in
+#check ⸨prog|
+  movbe (%rsp), %ax
+  movbe (%rsp), %eax
+  movbe (%rsp), %rax
+  movbe %ax, (%rsp)
+  movbe %eax, (%rsp)
+  movbe %rax, (%rsp)
+⸩
+
+/--
+info: ⸨prog|
+  crc32b %al, %eax
+  crc32b %ah, %eax
+  crc32w %ax, %eax
+  crc32l %ebx, %eax
+  crc32b %sil, %rax
+  crc32q %rbx, %rax
+  crc32b (%rsp), %rax
+  crc32q 8(%rsp), %rax⸩ : List _root_.Directive
+-/
+#guard_msgs in
+#check ⸨prog|
+  crc32 %al, %eax
+  crc32 %ah, %eax
+  crc32 %ax, %eax
+  crc32 %ebx, %eax
+  crc32 %sil, %rax
+  crc32 %rbx, %rax
+  crc32b (%rsp), %rax
+  crc32q 8(%rsp), %rax
+⸩
+
+variable {w : Width} (r : Reg w) in
+/--
+info: ⸨prog|
+  movbe (%rsp), %❰r❱
+  crc32 %❰r❱, %eax⸩ : List _root_.Directive
+-/
+#guard_msgs in
+#check ⸨prog|
+  movbe (%rsp), %❰r❱
+  crc32 %❰r❱, %eax
+⸩
+
+/-- error: movbe does not support 8-bit operands -/
+#guard_msgs in
+#check ⸨prog| movbe (%rsp), %al ⸩
+
+/-- error: movbe requires one register and one memory operand -/
+#guard_msgs in
+#check ⸨prog| movbeq %rax, %rbx ⸩
+
+/-- error: can't have two memory operands -/
+#guard_msgs in
+#check ⸨prog| movbe (%rsp), (%rsp) ⸩
+
+/-- info: regular Width.W64 Width.W64 (Operation.movbe ↑rax ↑rbx) : Instr -/
+#guard_msgs in
+#check (Instr.regular .W64 .W64 (.movbe (.reg .rax) (.reg .rbx)) : Instr)
+
+/-- error: type error: w64 != w32 -/
+#guard_msgs in
+#check ⸨prog| movbeq %eax, (%rsp) ⸩
+
+/-- error: crc32 with a memory source requires a size suffix (b, w, l, or q) -/
+#guard_msgs in
+#check ⸨prog| crc32 (%rsp), %eax ⸩
+
+/-- error: invalid crc32 operand widths: w16 source with w64 destination -/
+#guard_msgs in
+#check ⸨prog| crc32w %ax, %rax ⸩
+
+/-- error: invalid crc32 operand widths: w32 source with w64 destination -/
+#guard_msgs in
+#check ⸨prog| crc32l (%rsp), %rax ⸩
+
+/-- error: invalid crc32 operand widths: w64 source with w32 destination -/
+#guard_msgs in
+#check ⸨prog| crc32q %rbx, %eax ⸩
+
+/-- error: crc32 destination must be 32- or 64-bit, got w16 -/
+#guard_msgs in
+#check ⸨prog| crc32b %al, %ax ⸩
+
+variable {w : Width} (r : Reg w) in
+/-- error: crc32 destination must be 32- or 64-bit, got w16 -/
+#guard_msgs in
+#check ⸨prog| crc32 %❰r❱, %ax ⸩
+
+variable {w : Width} (r : Reg w) in
+/-- info: regular Width.W64 Width.W16 (Operation.crc32 ax ↑r) : Instr -/
+#guard_msgs in
+#check (Instr.regular .W64 .W16 (.crc32 .ax (.reg r)) : Instr)
+
+/-- error: type error: w8 != w16 -/
+#guard_msgs in
+#check ⸨prog| crc32b %ax, %eax ⸩
+
+end movbe_and_crc32
+
 end Tests

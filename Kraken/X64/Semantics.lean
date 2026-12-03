@@ -240,6 +240,16 @@ def BitVec.alignBytes {w : Nat} (hi lo : BitVec w) (imm : BitVec 8) : BitVec w :
 def BitVec.blendWords {w : Nat} (a b : BitVec w) (imm : BitVec 8) : BitVec w :=
   BitVec.ofLanes w 16 fun i => if imm.getLsbD (i % 8) then b.lane 16 i else a.lane 16 i
 
+/-- Reverse the byte order of `v`. -/
+def byteSwap {w : Width} (v : w.type) : w.type :=
+  BitVec.ofLanes w.bits 8 fun i => v.lane 8 (w.bytes - 1 - i)
+
+/-- Fold one byte into a CRC-32C (Castagnoli, reflected polynomial `0x82f63b78`) accumulator. -/
+def crc32cByte (crc : BitVec 32) (b : BitVec 8) : BitVec 32 :=
+  (List.range 8).foldl (fun c _ =>
+    if c.getLsbD 0 then (c >>> 1) ^^^ 0x82f63b78#32 else c >>> 1
+  ) (crc ^^^ b.zeroExtend 32)
+
 namespace Sha256
 
 /-- The round mixing of the first working word. -/
@@ -651,6 +661,16 @@ set_option maxHeartbeats 1000000
   | .mov dst src => src.interp s p (fun val s => s.set dst val p next)
   | .movsx dst src => src.interp s p (fun val s => s.set dst (val.signExtend _) p next)
   | .movzx dst src => src.interp s p (fun val s => s.set dst (val.zeroExtend _) p next)
+  | .movbe dst src =>
+    if w == .W8 then
+      .unimplemented "movbe is not defined for 8-bit operands"
+    else
+      match dst, src with
+      | .reg d, .mem _ =>
+        src.interp s p (fun v s => next (s.setReg d (byteSwap v)))
+      | .mem _, .reg r =>
+        s.set dst (byteSwap (s.regs.get r)) p next
+      | _, _ => .unimplemented "movbe requires one register and one memory operand"
   | .push src =>
     src.interp s p (fun v s =>
     let rsp := s.regs.get64 .rsp - w.bytesv
@@ -927,6 +947,17 @@ set_option maxHeartbeats 1000000
             ++ a.extractLsb' 32 8 ++ a.extractLsb' 40 8 ++ a.extractLsb' 48 8 ++ a.drop 56
       next (s.setReg dst (v.setWidth _))
     | _ => undefined (fun v => next (s.setReg dst v))
+  | .crc32 (w' := w') dst src =>
+    -- Intel SDM Vol. 2A CRC32: valid (dst, src) widths are (32, 8/16/32) and (64, 8/64);
+    -- the 32-bit result is zero-extended into the full 64-bit destination register.
+    if (w == .W32 && w' != .W64) || (w == .W64 && (w' == .W8 || w' == .W64)) then
+      src.interp s p (fun v s =>
+        let acc := (s.regs.get dst).setWidth 32
+        let res := (List.range w'.bytes).foldl (fun c i =>
+          crc32cByte c (v.lane 8 i)) acc
+        next (s.setReg dst (res.zeroExtend _)))
+    else
+      .unimplemented s!"crc32 does not support {w'} source with {w} destination"
   | .jcc cc l =>
     if cc.interp s.status
     then .resolve_label l (jmp · s)

@@ -36,6 +36,9 @@ def corpus : List String := [
   "movq 8(%rip), %rax", "movsx %al, %ecx", "movzx %bx, %rdx", "movsbq %al, %rax",
   "movzwl %cx, %edx", "movsbl (%rsp), %ecx", "movzwq 8(%rax), %rdx", "movslq (%rax), %rbx",
   "movsxd %eax, %rbx", "pushq %rbx", "pushq $7", "pushw (%rsp)", "popq %rax", "popq 8(%rsp)",
+  "movbew (%rsp), %ax", "movbel (%rsp), %eax", "movbeq 8(%rsp), %rax",
+  "movbew %ax, (%rsp)", "movbel %eax, (%rsp)", "movbeq %rax, -8(%rsp)",
+  "movbe (%rsp), %rax", "movbel (%esp), %eax",
   "sete %al", "setnz 3(%rsp)", "setb %dh", "setae %bl", "seta %cl", "setbe %al",
   "setl %al", "setle %al", "seto %al", "setno %al", "sets %al", "setns %al",
   "setp %al", "setnp %al", "setge %al", "setg %al",
@@ -58,6 +61,12 @@ def corpus : List String := [
   "shrw $2, %ax", "sarl %cl, %eax", "shldq $4, %rax, %rbx", "shrd %cl, %ax, (%rsp)",
   "rolq $1, %rax", "rorb %cl, %al", "rclq $1, %rax", "rcrl %cl, (%rsp)",
   "bswap %eax", "bswapq %rax",
+  "crc32b %al, %eax", "crc32b %ah, %eax", "crc32b (%rsp), %eax",
+  "crc32w %ax, %eax", "crc32w (%rsp), %eax",
+  "crc32l %ebx, %eax", "crc32l 4(%rsp), %eax",
+  "crc32b %al, %rax", "crc32b (%rsp), %rax",
+  "crc32q %rbx, %rax", "crc32q 8(%rsp), %rax",
+  "crc32 %al, %eax", "crc32 %rbx, %rax",
   -- flag control
   "cld", "std",
   -- control flow

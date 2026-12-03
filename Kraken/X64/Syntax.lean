@@ -191,6 +191,7 @@ inductive Operation (w : Width)
   | mov (_ : Dst w) (src : Operand w)
   | movsx {w'} (_ : Dst w) (src : RegOrMem w') -- {_ : w'.bits < w.bits ∧ w'.bits < 32}
   | movzx {w'} (_ : Dst w) (src : RegOrMem w') -- {_ : w'.bits < w.bits ∧ w'.bits < 32}
+  | movbe (_ : Dst w) (src : RegOrMem w) -- {_ : 16 <= w.bits}
   | push (src : Operand w)
   | pop  (_ : Dst w)
   | setcc (_ : CondCode) (_ : Dst w) -- {_ : w = .W8}
@@ -232,6 +233,7 @@ inductive Operation (w : Width)
   | rcl  (_ : Dst w) (_ : ShiftCountExpr)
   | rcr  (_ : Dst w) (_ : ShiftCountExpr)
   | bswap  (dst : Reg w) -- (_ : w = .W32 ∨ w = .W64)
+  | crc32 {w'} (_ : Reg w) (src : RegOrMem w') -- {_ : w = .W32 ∧ w' ≠ .W64 ∨ w = .W64 ∧ (w' = .W8 ∨ w' = .W64)}
   -- Flag control
   | cld
   | std

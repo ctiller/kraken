@@ -716,6 +716,26 @@ private def delabOperation (aw : Width) (w? : Option Width) : X64DelabM (TSyntax
     let op := mkSuffixed `x64_bswap_op "bswap" ""
     let dst ← withNaryArg 1 delabReg
     `(x64_instr| $op:x64_bswap_op $dst:x64_reg)
+  | Operation.movbe _ dstExpr srcExpr =>
+    if w? == some .W8 then failure
+    if dstExpr.isAppOfArity ``RegOrMem.reg 2 && srcExpr.isAppOfArity ``RegOrMem.reg 2 then failure
+    let op := mkSuffixed `x64_movbe_op "movbe" sfx
+    let dst ← withNaryArg 1 (delabRegOrMemOperand aw)
+    let src ← withNaryArg 2 (delabRegOrMemOperand aw)
+    ensureWidthDetermined w? #[src, dst]
+    `(x64_instr| $op:x64_movbe_op $src:x64_operand, $dst:x64_operand)
+  | Operation.crc32 _ wSrcExpr _ _ =>
+    let wSrc? := evalWidth? wSrcExpr
+    if let some wDst := w? then
+      unless wDst == .W32 || wDst == .W64 do failure
+    if let (some wSrc, some wDst) := (wSrc?, w?) then
+      unless (wDst == .W32 && wSrc != .W64) || (wDst == .W64 && (wSrc == .W8 || wSrc == .W64)) do
+        failure
+    let op := mkSuffixed `x64_crc32_op "crc32" (widthSuffix wSrc?)
+    let dst ← withNaryArg 2 delabReg
+    let src ← withNaryArg 3 (delabRegOrMemOperand aw)
+    ensureWidthDetermined wSrc? #[src]
+    `(x64_instr| $op:x64_crc32_op $src:x64_operand, $dst:x64_reg)
   -- Stack push / pop
   | Operation.push _ _ =>
     let op := mkSuffixed `x64_push_op "push" sfx
