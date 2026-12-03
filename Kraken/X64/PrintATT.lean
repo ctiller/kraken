@@ -126,6 +126,7 @@ def operation {w} (aw : Width) (op : Operation w) : String :=
 
 def avxOperation {w} (aw : Width) (op : AvxOperation w) : String :=
   let two (mn : String) {w} (d x : AvxRegOrMem w) := s!"{mn} {avxRm aw x}, {avxRm aw d}"
+  let regRm (mn : String) {w} (d : AvxReg w) (x : AvxRegOrMem w) := s!"{mn} {avxRm aw x}, {avxReg d}"
   match op with
   | .movups d x => two "movups" d x
   | .vmovups d x => two "vmovups" d x
@@ -153,6 +154,18 @@ def avxOperation {w} (aw : Width) (op : AvxOperation w) : String :=
   | .vprord d x i => s!"vprord ${const i}, {avxRm aw x}, {avxRm aw d}"
   | .vpsrld d x i => s!"vpsrld ${const i}, {avxRm aw x}, {avxRm aw d}"
   | .vpternlogd d b c i => s!"vpternlogd ${const i}, {avxRm aw c}, {avxRm aw b}, {avxRm aw d}"
+  | .ptest d x => regRm "ptest" d x
+  | .vptest d x => regRm "vptest" d x
+  | .vtestps d x => regRm "vtestps" d x
+  | .vtestpd d x => regRm "vtestpd" d x
+  | .ucomiss d x => regRm "ucomiss" d x
+  | .ucomisd d x => regRm "ucomisd" d x
+  | .comiss d x => regRm "comiss" d x
+  | .comisd d x => regRm "comisd" d x
+  | .vucomiss d x => regRm "vucomiss" d x
+  | .vucomisd d x => regRm "vucomisd" d x
+  | .vcomiss d x => regRm "vcomiss" d x
+  | .vcomisd d x => regRm "vcomisd" d x
 
 def instr : Instr → String
   | .regular aw _ op => operation aw op

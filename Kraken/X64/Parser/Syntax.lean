@@ -337,6 +337,33 @@ syntax &"vmovdqu32" : x64_avx_op
 /-- Move aligned packed 32-bit integer values (AVX-512). -/
 syntax &"vmovdqa32" : x64_avx_op
 
+/-- SSE/AVX flag-setting vector test and scalar comparison mnemonics (`src, dst`). -/
+declare_syntax_cat x64_avx_test_op (behavior := both)
+/-- Logical compare packed 128-bit integers (SSE4.1). -/
+syntax &"ptest" : x64_avx_test_op
+/-- AVX logical compare packed integers (VEX). -/
+syntax &"vptest" : x64_avx_test_op
+/-- AVX packed single-precision sign-bit test (VEX). -/
+syntax &"vtestps" : x64_avx_test_op
+/-- AVX packed double-precision sign-bit test (VEX). -/
+syntax &"vtestpd" : x64_avx_test_op
+/-- Unordered compare scalar single-precision floating-point values (SSE). -/
+syntax &"ucomiss" : x64_avx_test_op
+/-- Unordered compare scalar double-precision floating-point values (SSE2). -/
+syntax &"ucomisd" : x64_avx_test_op
+/-- Ordered compare scalar single-precision floating-point values (SSE). -/
+syntax &"comiss" : x64_avx_test_op
+/-- Ordered compare scalar double-precision floating-point values (SSE2). -/
+syntax &"comisd" : x64_avx_test_op
+/-- AVX unordered compare scalar single-precision floating-point values (VEX/EVEX). -/
+syntax &"vucomiss" : x64_avx_test_op
+/-- AVX unordered compare scalar double-precision floating-point values (VEX/EVEX). -/
+syntax &"vucomisd" : x64_avx_test_op
+/-- AVX ordered compare scalar single-precision floating-point values (VEX/EVEX). -/
+syntax &"vcomiss" : x64_avx_test_op
+/-- AVX ordered compare scalar double-precision floating-point values (VEX/EVEX). -/
+syntax &"vcomisd" : x64_avx_test_op
+
 /-- SSE/AVX vector instruction mnemonics taking an 8-bit immediate (`$imm, src, dst`). -/
 declare_syntax_cat x64_avx_imm_op (behavior := both)
 /-- Shuffle packed doublewords (SSE2). -/
@@ -437,6 +464,7 @@ syntax withPosition(&"movzx" ppSpace lineEq x64_reg ", " lineEq x64_reg) : x64_i
 syntax withPosition(x64_ext_mov_op ppSpace lineEq x64_operand ", " lineEq x64_reg) : x64_instr
 syntax withPosition(x64_lea_op ppSpace lineEq x64_mem ", " lineEq x64_reg) : x64_instr
 syntax withPosition(x64_avx_op ppSpace lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
+syntax withPosition(x64_avx_test_op ppSpace lineEq x64_avx_operand ", " lineEq x64_avx_reg) : x64_instr
 syntax withPosition(&"sha256rnds2" ppSpace lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
 syntax withPosition(&"sha256rnds2" ppSpace lineEq x64_avx_reg ", "  x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
 syntax withPosition(&"vpaddd" ppSpace lineEq x64_avx_operand ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr

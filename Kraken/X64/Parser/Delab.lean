@@ -795,6 +795,11 @@ private def delabAvxImmOp (op : TSyntax `x64_avx_imm_op) (aw : Width) : X64Delab
   unless avxOperandDeterminesWidth src || avxOperandDeterminesWidth dst do failure
   `(x64_instr| $op:x64_avx_imm_op $imm:x64_imm, $src:x64_avx_operand, $dst:x64_avx_operand)
 
+private def delabAvxTestOp (op : TSyntax `x64_avx_test_op) (aw : Width) : X64DelabM (TSyntax `x64_instr) := do
+  let dst ← withNaryArg 1 delabAvxReg
+  let src ← withNaryArg 2 (delabAvxRegOrMem aw)
+  `(x64_instr| $op:x64_avx_test_op $src:x64_avx_operand, $dst:x64_avx_reg)
+
 private def delabVmovGpOp (nExpr : Expr) : DelabM (TSyntax `x64_vmov_gp_op) := do
   match evalWidth? nExpr with
   | some .W32 => `(x64_vmov_gp_op| vmovd)
@@ -863,6 +868,18 @@ private def delabAvxOperation (aw : Width) (w? : Option AvxWidth) : X64DelabM (T
   | AvxOperation.vzeroupper _ =>
     unless w? == some .W128 do failure
     `(x64_instr| vzeroupper)
+  | AvxOperation.ptest    _ _ _ => delabAvxTestOp (← `(x64_avx_test_op| ptest))    aw
+  | AvxOperation.vptest   _ _ _ => delabAvxTestOp (← `(x64_avx_test_op| vptest))   aw
+  | AvxOperation.vtestps  _ _ _ => delabAvxTestOp (← `(x64_avx_test_op| vtestps))  aw
+  | AvxOperation.vtestpd  _ _ _ => delabAvxTestOp (← `(x64_avx_test_op| vtestpd))  aw
+  | AvxOperation.ucomiss  _ _ _ => delabAvxTestOp (← `(x64_avx_test_op| ucomiss))  aw
+  | AvxOperation.ucomisd  _ _ _ => delabAvxTestOp (← `(x64_avx_test_op| ucomisd))  aw
+  | AvxOperation.comiss   _ _ _ => delabAvxTestOp (← `(x64_avx_test_op| comiss))   aw
+  | AvxOperation.comisd   _ _ _ => delabAvxTestOp (← `(x64_avx_test_op| comisd))   aw
+  | AvxOperation.vucomiss _ _ _ => delabAvxTestOp (← `(x64_avx_test_op| vucomiss)) aw
+  | AvxOperation.vucomisd _ _ _ => delabAvxTestOp (← `(x64_avx_test_op| vucomisd)) aw
+  | AvxOperation.vcomiss  _ _ _ => delabAvxTestOp (← `(x64_avx_test_op| vcomiss))  aw
+  | AvxOperation.vcomisd  _ _ _ => delabAvxTestOp (← `(x64_avx_test_op| vcomisd))  aw
   | _ => failure
 
 /-- Delaborate an `Instr` into an `x64_instr`. Fails for open or non-canonical instructions so the enclosing

@@ -597,6 +597,23 @@ def elabAvxImmOp (stx : TSyntax `x64_avx_imm_op) : TermElabM Expr := withRef stx
   | `(x64_avx_imm_op| vpsrld)  => pure (mkConst ``AvxOperation.vpsrld)
   | _                          => throwError "invalid AVX immediate mnemonic"
 
+/-- The `AvxOperation` constructor of an `x64_avx_test_op`. -/
+def elabAvxTestOp (stx : TSyntax `x64_avx_test_op) : TermElabM Expr := withRef stx do
+  match stx with
+  | `(x64_avx_test_op| ptest)    => pure (mkConst ``AvxOperation.ptest)
+  | `(x64_avx_test_op| vptest)   => pure (mkConst ``AvxOperation.vptest)
+  | `(x64_avx_test_op| vtestps)  => pure (mkConst ``AvxOperation.vtestps)
+  | `(x64_avx_test_op| vtestpd)  => pure (mkConst ``AvxOperation.vtestpd)
+  | `(x64_avx_test_op| ucomiss)  => pure (mkConst ``AvxOperation.ucomiss)
+  | `(x64_avx_test_op| ucomisd)  => pure (mkConst ``AvxOperation.ucomisd)
+  | `(x64_avx_test_op| comiss)   => pure (mkConst ``AvxOperation.comiss)
+  | `(x64_avx_test_op| comisd)   => pure (mkConst ``AvxOperation.comisd)
+  | `(x64_avx_test_op| vucomiss) => pure (mkConst ``AvxOperation.vucomiss)
+  | `(x64_avx_test_op| vucomisd) => pure (mkConst ``AvxOperation.vucomisd)
+  | `(x64_avx_test_op| vcomiss)  => pure (mkConst ``AvxOperation.vcomiss)
+  | `(x64_avx_test_op| vcomisd)  => pure (mkConst ``AvxOperation.vcomisd)
+  | _                            => throwError "invalid AVX test/compare mnemonic"
+
 /-- The scalar transfer width of `vmovd` (`.W32`) or `vmovq` (`.W64`). -/
 def evalVmovGpWidth (stx : TSyntax `x64_vmov_gp_op) : TermElabM Width := withRef stx do
   match stx with
@@ -728,6 +745,12 @@ def elabInstr (stx : TSyntax `x64_instr) : TermElabM Expr := withRef stx do
       let mk ← elabAvxOp op
       let src ← elabAvxRegOrMem src
       let dst ← elabAvxRegOrMem dst
+      mkAppWidth mk #[dst, src]
+  | `(x64_instr| $op:x64_avx_test_op $src:x64_avx_operand, $dst:x64_avx_reg) =>
+    mkAvxInstr do
+      let mk ← elabAvxTestOp op
+      let src ← elabAvxRegOrMem src
+      let dst ← elabAvxReg dst
       mkAppWidth mk #[dst, src]
   | `(x64_instr| sha256rnds2 $src:x64_avx_operand, $dst:x64_avx_operand) =>
     mkAvxInstr do

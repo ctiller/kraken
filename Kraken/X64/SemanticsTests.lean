@@ -79,3 +79,57 @@ private def busy : MachineData :=
     Operation.interp (w := .W64) (.jcc .z "missing_target") ⟨0, 2⟩ { s with status := { s.status with zf := true } } (fun st => .done ⟨st, 2⟩) (fun a st => .done ⟨st, a⟩)) with
   | .resolve_label l _ => l == "missing_target"
   | _ => false
+
+/-! Packed bit tests and scalar FP comparisons: memory span, alignment, `df` and vector preservation. -/
+
+private def runAvxEffects {w : AvxWidth} (op : AvxOperation w) (st : MachineData) : Effects :=
+  let : AddressSize := ⟨.W64⟩
+  op.interp ⟨0, 1⟩ st (fun st => .done ⟨st, 1⟩)
+
+private def runAvx {w : AvxWidth} (op : AvxOperation w) (st : MachineData) : Option MachineData :=
+  let rec go : Effects → Option MachineData
+    | .done st => some st.data
+    | .require_read_access _ ok => go (ok ())
+    | _ => none
+  go (runAvxEffects op st)
+
+private def memAt (addr : Int64) : AddrExpr := ⟨none, none, .int64 addr⟩
+
+-- `ptest` requires 16-byte alignment and reads 16 bytes; VEX tests allow unaligned access.
+#guard accessChecks (runAvxEffects (.ptest (.xmm .mm0) (.mem (memAt 0x1000))) s) ==
+  some ([(0x1000, 0x1010)], [])
+#guard match runAvxEffects (.ptest (.xmm .mm0) (.mem (memAt 0x1001))) s with
+  | .gp_unaligned addr bytes => addr == 0x1001 && bytes == 16
+  | _ => false
+#guard accessChecks (runAvxEffects (.vptest (.xmm .mm0) (.mem (memAt 0x1001))) s) ==
+  some ([(0x1001, 0x1011)], [])
+#guard accessChecks (runAvxEffects (.vptest (.ymm .mm0) (.mem (memAt 0x1001))) s) ==
+  some ([(0x1001, 0x1021)], [])
+#guard accessChecks (runAvxEffects (.vtestps (.ymm .mm0) (.mem (memAt 0x1001))) s) ==
+  some ([(0x1001, 0x1021)], [])
+#guard accessChecks (runAvxEffects (.vtestpd (.ymm .mm0) (.mem (memAt 0x1001))) s) ==
+  some ([(0x1001, 0x1021)], [])
+
+-- Scalar FP comparisons read only 4 bytes (`*ss`) or 8 bytes (`*sd`) without alignment checks.
+#guard [AvxOperation.ucomiss, .comiss, .vucomiss, .vcomiss].all fun mk =>
+  accessChecks (runAvxEffects (mk (.xmm .mm0) (.mem (memAt 0x1001))) s) ==
+    some ([(0x1001, 0x1005)], [])
+#guard [AvxOperation.ucomisd, .comisd, .vucomisd, .vcomisd].all fun mk =>
+  accessChecks (runAvxEffects (mk (.xmm .mm0) (.mem (memAt 0x1001))) s) ==
+    some ([(0x1001, 0x1009)], [])
+
+-- `df` and vector registers (including upper bits) are preserved; `OF`, `SF`, `AF` are cleared.
+private def busyVec : MachineData :=
+  { busy with
+    df := true
+    zmms := { zmm0 := (0xdeadbeef#512 <<< 128) ||| 0x8000000000000000#512 -- -0.0 (f64) and +0.0 (f32)
+              zmm1 := (0xcafebabe#512 <<< 128) ||| 0x0000000000000000#512 } } -- +0.0
+
+#guard runAvx (.ucomisd (.xmm .mm0) (.avx (.xmm .mm1))) busyVec ==
+  some { busyVec with status := { cf := false, pf := false, af := false, zf := true, sf := false, of := false } }
+#guard runAvx (.vucomiss (.xmm .mm0) (.avx (.xmm .mm1))) busyVec ==
+  some { busyVec with status := { cf := false, pf := false, af := false, zf := true, sf := false, of := false } }
+#guard runAvx (.ptest (.xmm .mm0) (.avx (.xmm .mm1))) busyVec ==
+  some { busyVec with status := { cf := true, pf := false, af := false, zf := true, sf := false, of := false } }
+#guard runAvx (.vtestpd (.ymm .mm0) (.avx (.ymm .mm1))) busyVec ==
+  some { busyVec with status := { cf := true, pf := false, af := false, zf := true, sf := false, of := false } }

@@ -103,6 +103,11 @@ def AvxRegOrMem.toStr {w} (rm : AvxRegOrMem w) (addr_w : Width := .W64) : String
     | .W128 => "XMMWORD PTR " ++ a.toStr addr_w
 instance {w} : ToString (AvxRegOrMem w) where toString rm := rm.toStr
 
+def AvxRegOrMem.toStrScalar {w} (rm : AvxRegOrMem w) (sw : Width) (addr_w : Width := .W64) : String :=
+  match rm with
+  | .avx r => ToString.toString r
+  | .mem a => (RegOrMem.mem (w := sw) a).toStr addr_w
+
 def Operand.toStr {w} (op : Operand w) (addr_w : Width := .W64) : String := match op with
   | .regOrMem rm => rm.toStr addr_w
   | .imm (.int64 i) => toString i
@@ -222,6 +227,18 @@ def AvxOperation.toStr {w} (op : AvxOperation w) (addr_w : Width := .W64) : Stri
   | .vprord dst src imm => s!"vprord {dst.toStr addr_w}, {src.toStr addr_w}, {imm}"
   | .vpsrld dst src imm => s!"vpsrld {dst.toStr addr_w}, {src.toStr addr_w}, {imm}"
   | .vpternlogd dst b c imm => s!"vpternlogd {dst.toStr addr_w}, {b.toStr addr_w}, {c.toStr addr_w}, {imm}"
+  | .ptest dst src => s!"ptest {dst}, {src.toStr addr_w}"
+  | .vptest dst src => s!"vptest {dst}, {src.toStr addr_w}"
+  | .vtestps dst src => s!"vtestps {dst}, {src.toStr addr_w}"
+  | .vtestpd dst src => s!"vtestpd {dst}, {src.toStr addr_w}"
+  | .ucomiss dst src => s!"ucomiss {dst}, {src.toStrScalar .W32 addr_w}"
+  | .ucomisd dst src => s!"ucomisd {dst}, {src.toStrScalar .W64 addr_w}"
+  | .comiss dst src => s!"comiss {dst}, {src.toStrScalar .W32 addr_w}"
+  | .comisd dst src => s!"comisd {dst}, {src.toStrScalar .W64 addr_w}"
+  | .vucomiss dst src => s!"vucomiss {dst}, {src.toStrScalar .W32 addr_w}"
+  | .vucomisd dst src => s!"vucomisd {dst}, {src.toStrScalar .W64 addr_w}"
+  | .vcomiss dst src => s!"vcomiss {dst}, {src.toStrScalar .W32 addr_w}"
+  | .vcomisd dst src => s!"vcomisd {dst}, {src.toStrScalar .W64 addr_w}"
 instance {w} : ToString (Operation w) where toString op := op.toStr
 
 instance : ToString Instr where

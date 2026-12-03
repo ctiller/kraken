@@ -320,6 +320,9 @@ def BitVec.toFloat32 (v : BitVec 32) : Float32 :=
 def Float32.toBitVec (f : Float32) : BitVec 32 :=
   UInt32.toBitVec (Float32.toBits f)
 
+def BitVec.toFloat (v : BitVec 64) : Float :=
+  Float.ofBits (UInt64.ofBitVec v)
+
 /-- An SSE single-precision operation on one lane: a NaN operand propagates (quieted, the first
 operand winning), and an invalid operation gives the default NaN ("QNaN floating-point
 indefinite"). In binary32, `0x400000` is bit 22, the most significant fraction bit, which makes a
@@ -522,6 +525,13 @@ match o with
   | .avx r => ret (s.zmms.get r) s
   | .mem a => a.interp s.regs p (fun addr => s.loadAvx (addr.zeroExtend _) w ret checkAlign)
 
+def AvxRegOrMem.interpScalar {w} [AddressSize]
+  (o : AvxRegOrMem w) (sw : Width) (s : MachineData) (p : Std.Rco Int64)
+  (ret : sw.type → MachineData → Effects) : Effects :=
+match o with
+  | .avx r => ret ((s.zmms.get r).take sw.bits) s
+  | .mem a => a.interp s.regs p (fun addr => s.load (addr.zeroExtend _) sw ret)
+
 @[kstep]
 def MachineData.setReg (s : MachineData) {w} (r : Reg w) (v : w.type) : MachineData :=
   { s with regs := s.regs.set r v }
@@ -612,6 +622,18 @@ end BitVec
   { pf := (result.take 8).cpop_ % 2 == BitVec.zero _
     zf := result == BitVec.zero _
     sf := result.msb, cf := f.cf, af := f.af, of := f.of }
+
+/-- Status flags for a masked bitwise vector test (`ptest`/`vptest`/`vtestps`/`vtestpd`):
+`ZF := (a &&& b &&& mask) == 0`, `CF := ((~~~a) &&& b &&& mask) == 0`, `OF=SF=AF=PF=0`. -/
+def StatusFlags.fromVecTest {n} (mask a b : BitVec n) : StatusFlags :=
+  { cf := ((~~~a) &&& b &&& mask) == 0#n, pf := false, af := false,
+    zf := (a &&& b &&& mask) == 0#n, sf := false, of := false }
+
+/-- Status flags for a scalar floating-point comparison (`ucomiss`/`comiss`/`ucomisd`/`comisd`):
+unordered → `ZF=PF=CF=1`, equal → `ZF=1`, less → `CF=1`, greater → `0`; `OF=SF=AF=0`. -/
+def StatusFlags.fromFpCmp (unordered lt eq : Bool) : StatusFlags :=
+  { cf := unordered || lt, pf := unordered, af := false,
+    zf := unordered || eq, sf := false, of := false }
 
 
 
@@ -1037,6 +1059,32 @@ match i with
     dst.interp s p (fun a s =>
     imm.interp p (fun imm =>
       s.setAvx dst (BitVec.ternaryLogic a b c (imm.toBitVec.take 8)) p next))))
+  -- Packed bit test and scalar floating-point comparisons update status flags only.
+  | .ptest dst src =>
+    src.interp s p (checkAlign := true) (fun b s =>
+      next { s with status := .fromVecTest (.allOnes _) (s.zmms.get dst) b })
+  | .vptest dst src =>
+    src.interp s p (fun b s =>
+      next { s with status := .fromVecTest (.allOnes _) (s.zmms.get dst) b })
+  | .vtestps dst src =>
+    src.interp s p (fun b s =>
+      let mask := BitVec.ofLanes w.bits 32 (fun _ => 0x80000000#32)
+      next { s with status := .fromVecTest mask (s.zmms.get dst) b })
+  | .vtestpd dst src =>
+    src.interp s p (fun b s =>
+      let mask := BitVec.ofLanes w.bits 64 (fun _ => 0x8000000000000000#64)
+      next { s with status := .fromVecTest mask (s.zmms.get dst) b })
+  -- MXCSR exceptions are unmodeled, so ordered (`comis*`) and unordered (`ucomis*`) match.
+  | .ucomiss dst src | .comiss dst src | .vucomiss dst src | .vcomiss dst src =>
+    src.interpScalar .W32 s p (fun b s =>
+      let a := ((s.zmms.get dst).take 32).toFloat32
+      let b := b.toFloat32
+      next { s with status := .fromFpCmp (a.isNaN || b.isNaN) (a < b) (a == b) })
+  | .ucomisd dst src | .comisd dst src | .vucomisd dst src | .vcomisd dst src =>
+    src.interpScalar .W64 s p (fun b s =>
+      let a := ((s.zmms.get dst).take 64).toFloat
+      let b := b.toFloat
+      next { s with status := .fromFpCmp (a.isNaN || b.isNaN) (a < b) (a == b) })
 
 @[kstep]
 def Instr.interp

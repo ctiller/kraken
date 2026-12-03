@@ -79,6 +79,13 @@ def corpus : List String := [
   "vmovdqu32 (%rsp), %zmm0", "vmovdqa32 %zmm1, 64(%rsp)", "vpaddd %zmm2, %zmm3, %zmm4",
   "vpaddd (%rax), %ymm5, %ymm6", "vprord $7, %zmm7, %zmm8", "vpsrld $3, %xmm9, %xmm10",
   "vpternlogd $0xca, %zmm11, %zmm12, %zmm13", "vpternlogd $0x96, 64(%rsp), %zmm14, %zmm31",
+  "ptest %xmm1, %xmm0", "ptest 16(%rsp), %xmm2",
+  "vptest %xmm1, %xmm0", "vptest (%rsp), %xmm2", "vptest %ymm3, %ymm4", "vptest 32(%rsp), %ymm5",
+  "vtestps %xmm6, %xmm7", "vtestps (%rsp), %ymm8", "vtestpd %xmm9, %xmm10", "vtestpd 32(%rsp), %ymm11",
+  "ucomiss %xmm1, %xmm0", "ucomiss 4(%rsp), %xmm2", "ucomisd %xmm3, %xmm4", "ucomisd 8(%rsp), %xmm5",
+  "comiss %xmm6, %xmm7", "comiss (%eax), %xmm8", "comisd %xmm9, %xmm10", "comisd 8(%eax), %xmm11",
+  "vucomiss %xmm12, %xmm13", "vucomiss 4(%rsp), %xmm14", "vucomisd %xmm15, %xmm0", "vucomisd 8(%rsp), %xmm1",
+  "vcomiss %xmm2, %xmm3", "vcomiss (%rsp), %xmm4", "vcomisd %xmm5, %xmm6", "vcomisd (%rsp), %xmm7",
   -- data words: a label, a difference of labels, a literal
   ".short sym", "a:\nb:\n  .short b - a", ".short 7",
   ".long sym", "a:\nb:\n  .long b-a", ".long -1",

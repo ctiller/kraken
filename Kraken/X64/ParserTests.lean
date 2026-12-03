@@ -963,6 +963,32 @@ vprord $7, %zmm7, %zmm8
 vpsrld $3, %xmm9, %xmm10
 vpternlogd $0xca, %zmm11, %zmm12, %zmm13
 vpternlogd $0x96, 64(%rsp), %zmm14, %zmm31
+⸩,
+    ⸨prog|
+ptest %xmm1, %xmm0
+ptest 16(%rsp), %xmm2
+vptest %xmm1, %xmm0
+vptest (%rsp), %ymm3
+vtestps %xmm4, %xmm5
+vtestps 32(%rsp), %ymm6
+vtestpd %xmm7, %xmm8
+vtestpd (%rax), %ymm9
+ucomiss %xmm1, %xmm0
+ucomiss 4(%rsp), %xmm2
+ucomisd %xmm3, %xmm4
+ucomisd 8(%rsp), %xmm5
+comiss %xmm6, %xmm7
+comiss (%eax), %xmm8
+comisd %xmm9, %xmm10
+comisd 8(%eax), %xmm11
+vucomiss %xmm12, %xmm13
+vucomiss 4(%rsp), %xmm14
+vucomisd %xmm15, %xmm0
+vucomisd 8(%rsp), %xmm1
+vcomiss %xmm2, %xmm3
+vcomiss (%rsp), %xmm4
+vcomisd %xmm5, %xmm6
+vcomisd (%rsp), %xmm7
 ⸩
   ].allM agreesWithCombinatorParser
 
@@ -973,6 +999,10 @@ vpternlogd $0x96, 64(%rsp), %zmm14, %zmm31
 /-- error: the implicit operand of sha256rnds2 is %xmm0 -/
 #guard_msgs in
 #check ⸨prog| sha256rnds2 %xmm1, %xmm2, %xmm3 ⸩
+
+/-- error: type error: w256 != w128 -/
+#guard_msgs in
+#check ⸨prog| ptest %ymm1, %xmm0 ⸩
 
 /--
 info: ⸨prog|
@@ -988,7 +1018,20 @@ info: ⸨prog|
   vpaddd %zmm2, %zmm3, %zmm4
   vprord $7, %zmm7, %zmm8
   vpsrld $3, %xmm9, %xmm10
-  vpternlogd $202, %zmm11, %zmm12, %zmm13⸩ : List _root_.Directive
+  vpternlogd $202, %zmm11, %zmm12, %zmm13
+  ptest %xmm1, %xmm0
+  ptest 16(%rsp), %xmm2
+  vptest (%rsp), %ymm3
+  vtestps %ymm4, %ymm5
+  vtestpd 32(%rsp), %ymm6
+  ucomiss 4(%rsp), %xmm0
+  ucomisd %xmm1, %xmm2
+  comiss %xmm3, %xmm4
+  comisd 8(%rsp), %xmm5
+  vucomiss (%eax), %xmm6
+  vucomisd 8(%rsp), %xmm7
+  vcomiss %xmm8, %xmm9
+  vcomisd (%rsp), %xmm10⸩ : List _root_.Directive
 -/
 #guard_msgs in
 #check ⸨prog|
@@ -1005,6 +1048,19 @@ info: ⸨prog|
   vprord $7, %zmm7, %zmm8
   vpsrld $3, %xmm9, %xmm10
   vpternlogd $0xca, %zmm11, %zmm12, %zmm13
+  ptest %xmm1, %xmm0
+  ptest 16(%rsp), %xmm2
+  vptest (%rsp), %ymm3
+  vtestps %ymm4, %ymm5
+  vtestpd 32(%rsp), %ymm6
+  ucomiss 4(%rsp), %xmm0
+  ucomisd %xmm1, %xmm2
+  comiss %xmm3, %xmm4
+  comisd 8(%rsp), %xmm5
+  vucomiss (%eax), %xmm6
+  vucomisd 8(%rsp), %xmm7
+  vcomiss %xmm8, %xmm9
+  vcomisd (%rsp), %xmm10
 ⸩
 
 variable (rest : List _root_.Directive) in
