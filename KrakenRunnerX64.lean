@@ -141,7 +141,8 @@ instance : Gen Instr := ⟨gen_ctors% Instr⟩
 extensions a host may lack. Extend this list when adding instructions from a new extension. -/
 def optionalExtensions : List (String × String) :=
   [("sha", "sha_ni"), ("adx", "adx"), ("bmi2", "bmi2"),
-   ("avx2", "avx2"), ("avx", "avx"), ("sse4.1", "sse4_1"), ("ssse3", "ssse3")]
+   ("avx2", "avx2"), ("avx", "avx"), ("sse4.1", "sse4_1"), ("ssse3", "ssse3"),
+   ("vpclmulqdq", "vpclmulqdq"), ("pclmul", "pclmulqdq")]
 
 def splitWords (s : String) : List String :=
   (s.map fun c => if c.isWhitespace then ' ' else c).splitOn " " |>.filter (· ≠ "")
@@ -174,9 +175,9 @@ def asMarch : IO String :=
 #guard parseCpuinfoFlags "model\t: 1\n" == none
 #guard buildAsMarch (optionalExtensions.map (·.2)) == "-march=+noapx_f+noavx512f"
 #guard buildAsMarch ["sse2", "avx", "avx2"] ==
-  "-march=+noapx_f+noavx512f+nosha+noadx+nobmi2+nosse4.1+nossse3"
-#guard buildAsMarch ["sse2", "ssse3", "sse4_1", "avx", "avx2", "adx", "bmi2"] ==
-  "-march=+noapx_f+noavx512f+nosha"
+  "-march=+noapx_f+noavx512f+nosha+noadx+nobmi2+nosse4.1+nossse3+novpclmulqdq+nopclmul"
+#guard buildAsMarch ["sse2", "ssse3", "sse4_1", "avx", "avx2", "adx", "bmi2", "pclmulqdq"] ==
+  "-march=+noapx_f+noavx512f+nosha+novpclmulqdq"
 
 -- Loads a random 64-bit value into a register other than rsp, or sets up a string instruction.
 def genSeed : GenM String := do

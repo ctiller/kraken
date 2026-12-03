@@ -927,6 +927,14 @@ pshufb %xmm3, %xmm4
 pshufd $0x1b, %xmm5, %xmm6
 palignr $8, (%rsp), %xmm7
 pblendw $0xf0, %xmm8, %xmm9
+pclmulqdq $0x01, %xmm1, %xmm2
+pclmulqdq $0x10, 16(%rsp), %xmm3
+vpclmulqdq $0x00, %xmm1, %xmm2, %xmm3
+vpclmulqdq $0x11, 16(%rsp), %xmm4, %xmm5
+vpclmulqdq $0x01, %ymm1, %ymm2, %ymm3
+vpclmulqdq $0x10, 32(%rsp), %ymm4, %ymm5
+vpclmulqdq $0x01, %zmm1, %zmm2, %zmm3
+vpclmulqdq $0x11, 64(%rsp), %zmm14, %zmm31
 ⸩,
     ⸨prog|
 vmovdqu (%rsp), %ymm0
@@ -988,7 +996,10 @@ info: ⸨prog|
   vpaddd %zmm2, %zmm3, %zmm4
   vprord $7, %zmm7, %zmm8
   vpsrld $3, %xmm9, %xmm10
-  vpternlogd $202, %zmm11, %zmm12, %zmm13⸩ : List _root_.Directive
+  vpternlogd $202, %zmm11, %zmm12, %zmm13
+  pclmulqdq $16, 16(%rsp), %xmm3
+  vpclmulqdq $1, %ymm1, %ymm2, %ymm3
+  vpclmulqdq $17, 64(%rsp), %zmm14, %zmm31⸩ : List _root_.Directive
 -/
 #guard_msgs in
 #check ⸨prog|
@@ -1005,6 +1016,9 @@ info: ⸨prog|
   vprord $7, %zmm7, %zmm8
   vpsrld $3, %xmm9, %xmm10
   vpternlogd $0xca, %zmm11, %zmm12, %zmm13
+  pclmulqdq $0x10, 16(%rsp), %xmm3
+  vpclmulqdq $0x01, %ymm1, %ymm2, %ymm3
+  vpclmulqdq $0x11, 64(%rsp), %zmm14, %zmm31
 ⸩
 
 variable (rest : List _root_.Directive) in

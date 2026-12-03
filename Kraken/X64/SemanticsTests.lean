@@ -79,3 +79,18 @@ private def busy : MachineData :=
     Operation.interp (w := .W64) (.jcc .z "missing_target") ⟨0, 2⟩ { s with status := { s.status with zf := true } } (fun st => .done ⟨st, 2⟩) (fun a st => .done ⟨st, a⟩)) with
   | .resolve_label l _ => l == "missing_target"
   | _ => false
+
+/-! `pclmulqdq` requires 16-byte alignment; `vpclmulqdq` allows unaligned memory. -/
+
+#guard match (letI : AddressSize := ⟨.W64⟩
+    AvxOperation.interp (w := .W128)
+      (.pclmulqdq (.avx (.xmm .mm0)) (.mem ⟨none, none, .int64 0x1001⟩) (.int64 0))
+      ⟨0, 1⟩ s (fun st => .done ⟨st, 1⟩)) with
+  | .gp_unaligned addr bytes => addr == 0x1001 && bytes == 16
+  | _ => false
+
+#guard accessChecks (letI : AddressSize := ⟨.W64⟩
+    AvxOperation.interp (w := .W128)
+      (.vpclmulqdq (.avx (.xmm .mm0)) (.avx (.xmm .mm1)) (.mem ⟨none, none, .int64 0x1001⟩) (.int64 0))
+      ⟨0, 1⟩ s (fun st => .done ⟨st, 1⟩)) ==
+  some ([(0x1001, 0x1011)], [])

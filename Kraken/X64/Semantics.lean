@@ -240,6 +240,18 @@ def BitVec.alignBytes {w : Nat} (hi lo : BitVec w) (imm : BitVec 8) : BitVec w :
 def BitVec.blendWords {w : Nat} (a b : BitVec w) (imm : BitVec 8) : BitVec w :=
   BitVec.ofLanes w 16 fun i => if imm.getLsbD (i % 8) then b.lane 16 i else a.lane 16 i
 
+/-- Carry-less multiplication of two 64-bit polynomials over GF(2). -/
+def BitVec.clmul64 (a b : BitVec 64) : BitVec 128 :=
+  (List.range 64).foldl (fun acc i =>
+    if a.getLsbD i then acc ^^^ (b.zeroExtend 128 <<< i) else acc) 0#128
+
+/-- Carry-less multiplication per 128-bit lane, selecting qword halves by `imm[0]` and `imm[4]`. -/
+def BitVec.clmulLanes {w : Nat} (a b : BitVec w) (imm : BitVec 8) : BitVec w :=
+  let sa := if imm.getLsbD 0 then 1 else 0
+  let sb := if imm.getLsbD 4 then 1 else 0
+  BitVec.ofLanes w 128 fun i =>
+    BitVec.clmul64 (a.lane 64 (2 * i + sa)) (b.lane 64 (2 * i + sb))
+
 namespace Sha256
 
 /-- The round mixing of the first working word. -/
@@ -992,6 +1004,16 @@ match i with
     dst.interp s p (fun a s =>
     imm.interp p (fun imm =>
       s.setAvxLegacy dst (a.blendWords b (imm.toBitVec.take 8)) p next)))
+  | .pclmulqdq dst src imm =>
+    src.interp s p (checkAlign := true) (fun b s =>
+    dst.interp s p (fun a s =>
+    imm.interp p (fun imm =>
+      s.setAvxLegacy dst (a.clmulLanes b (imm.toBitVec.take 8)) p next)))
+  | .vpclmulqdq dst src1 src2 imm =>
+    src2.interp s p (fun b s =>
+    src1.interp s p (fun a s =>
+    imm.interp p (fun imm =>
+      s.setAvx dst (a.clmulLanes b (imm.toBitVec.take 8)) p next)))
   | .vmovdqu dst src => src.interp s p (fun val s => s.setAvx dst val p next)
   | .vmovIn _ dst src => src.interp s p (fun v s => next (s.setAvxReg dst (v.zeroExtend _)))
   | .vmovOut n dst src => s.set dst ((s.zmms.get src).take n.bits) p next
