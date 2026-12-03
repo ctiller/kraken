@@ -795,6 +795,26 @@ private def delabAvxImmOp (op : TSyntax `x64_avx_imm_op) (aw : Width) : X64Delab
   unless avxOperandDeterminesWidth src || avxOperandDeterminesWidth dst do failure
   `(x64_instr| $op:x64_avx_imm_op $imm:x64_imm, $src:x64_avx_operand, $dst:x64_avx_operand)
 
+private def delabSseBinImmOp (op : TSyntax `x64_sse_bin_imm_op) (aw : Width) (w? : Option AvxWidth) :
+    X64DelabM (TSyntax `x64_instr) := do
+  unless w? == some .W128 do failure
+  let dst ← withNaryArg 1 delabAvxReg
+  let src ← withNaryArg 2 (delabAvxRegOrMem aw)
+  let imm := mkImm (← withNaryArg 3 delabConstExpr)
+  `(x64_instr| $op:x64_sse_bin_imm_op $imm:x64_imm, $src:x64_avx_operand, $dst:x64_avx_reg)
+
+private def delabVexBinImmOp (op : TSyntax `x64_vex_bin_imm_op) (aw : Width) (w? : Option AvxWidth)
+    (w128Only : Bool := false) : X64DelabM (TSyntax `x64_instr) := do
+  if w128Only then
+    unless w? == some .W128 do failure
+  else
+    unless w? != some .W512 do failure
+  let dst ← withNaryArg 1 delabAvxReg
+  let src1 ← withNaryArg 2 delabAvxReg
+  let src2 ← withNaryArg 3 (delabAvxRegOrMem aw)
+  let imm := mkImm (← withNaryArg 4 delabConstExpr)
+  `(x64_instr| $op:x64_vex_bin_imm_op $imm:x64_imm, $src2:x64_avx_operand, $src1:x64_avx_reg, $dst:x64_avx_reg)
+
 private def delabVmovGpOp (nExpr : Expr) : DelabM (TSyntax `x64_vmov_gp_op) := do
   match evalWidth? nExpr with
   | some .W32 => `(x64_vmov_gp_op| vmovd)
@@ -835,6 +855,18 @@ private def delabAvxOperation (aw : Width) (w? : Option AvxWidth) : X64DelabM (T
   | AvxOperation.pblendw _ _ _ _ => delabAvxImmOp (← `(x64_avx_imm_op| pblendw)) aw
   | AvxOperation.vprord  _ _ _ _ => delabAvxImmOp (← `(x64_avx_imm_op| vprord))  aw
   | AvxOperation.vpsrld  _ _ _ _ => delabAvxImmOp (← `(x64_avx_imm_op| vpsrld))  aw
+  | AvxOperation.cmpps  _ _ _ _ => delabSseBinImmOp (← `(x64_sse_bin_imm_op| cmpps)) aw w?
+  | AvxOperation.cmppd  _ _ _ _ => delabSseBinImmOp (← `(x64_sse_bin_imm_op| cmppd)) aw w?
+  | AvxOperation.cmpss  _ _ _ _ => delabSseBinImmOp (← `(x64_sse_bin_imm_op| cmpss)) aw w?
+  | AvxOperation.cmpsd  _ _ _ _ => delabSseBinImmOp (← `(x64_sse_bin_imm_op| cmpsd)) aw w?
+  | AvxOperation.dpps   _ _ _ _ => delabSseBinImmOp (← `(x64_sse_bin_imm_op| dpps))  aw w?
+  | AvxOperation.dppd   _ _ _ _ => delabSseBinImmOp (← `(x64_sse_bin_imm_op| dppd))  aw w?
+  | AvxOperation.vcmpps _ _ _ _ _ => delabVexBinImmOp (← `(x64_vex_bin_imm_op| vcmpps)) aw w?
+  | AvxOperation.vcmppd _ _ _ _ _ => delabVexBinImmOp (← `(x64_vex_bin_imm_op| vcmppd)) aw w?
+  | AvxOperation.vcmpss _ _ _ _ _ => delabVexBinImmOp (← `(x64_vex_bin_imm_op| vcmpss)) aw w? (w128Only := true)
+  | AvxOperation.vcmpsd _ _ _ _ _ => delabVexBinImmOp (← `(x64_vex_bin_imm_op| vcmpsd)) aw w? (w128Only := true)
+  | AvxOperation.vdpps  _ _ _ _ _ => delabVexBinImmOp (← `(x64_vex_bin_imm_op| vdpps))  aw w?
+  | AvxOperation.vdppd  _ _ _ _ _ => delabVexBinImmOp (← `(x64_vex_bin_imm_op| vdppd))  aw w? (w128Only := true)
   | AvxOperation.vpternlogd _ _ _ _ _ =>
     let dst ← withNaryArg 1 (delabAvxRegOrMem aw)
     let src2 ← withNaryArg 2 (delabAvxRegOrMem aw)

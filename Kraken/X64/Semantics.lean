@@ -331,6 +331,59 @@ def sseBinOp (op : Float32 → Float32 → Float32) (a b : BitVec 32) : BitVec 3
   else if b.toFloat32.isNaN then b ||| 0x400000#32
   else let r := op a.toFloat32 b.toFloat32; if r.isNaN then 0xffc00000#32 else r.toBitVec
 
+def BitVec.toFloat (v : BitVec 64) : Float :=
+  Float.ofBits (UInt64.ofBitVec v)
+
+def Float.toBitVec (f : Float) : BitVec 64 :=
+  UInt64.toBitVec (Float.toBits f)
+
+/-- Double-precision counterpart of `sseBinOp`. -/
+def sseBinOp64 (op : Float → Float → Float) (a b : BitVec 64) : BitVec 64 :=
+  if a.toFloat.isNaN then a ||| 0x0008000000000000#64
+  else if b.toFloat.isNaN then b ||| 0x0008000000000000#64
+  else let r := op a.toFloat b.toFloat; if r.isNaN then 0xfff8000000000000#64 else r.toBitVec
+
+/-- IEEE-754 comparison predicate (SDM Table 3-1). Predicates 16..31 match 0..15 in boolean value
+(differing only in signaling vs quiet MXCSR exceptions). -/
+def fpCmpPredicate (pred : Nat) (unord lt eq : Bool) : Bool :=
+  match pred % 16 with
+  | 0 => eq
+  | 1 => lt
+  | 2 => lt || eq
+  | 3 => unord
+  | 4 => !eq
+  | 5 => !lt
+  | 6 => !lt && !eq
+  | 7 => !unord
+  | 8 => eq || unord
+  | 9 => lt || unord
+  | 10 => lt || eq || unord
+  | 11 => false
+  | 12 => !eq && !unord
+  | 13 => !lt && !unord
+  | 14 => !lt && !eq && !unord
+  | _ => true
+
+def f32CmpPred (pred : Nat) (a b : BitVec 32) : BitVec 32 :=
+  let (x, y) := (a.toFloat32, b.toFloat32)
+  if fpCmpPredicate pred (x.isNaN || y.isNaN) (x < y) (x == y) then 0xffffffff#32 else 0#32
+
+def f64CmpPred (pred : Nat) (a b : BitVec 64) : BitVec 64 :=
+  let (x, y) := (a.toFloat, b.toFloat)
+  if fpCmpPredicate pred (x.isNaN || y.isNaN) (x < y) (x == y) then 0xffffffffffffffff#64 else 0#64
+
+/-- Sum of selected products in one 128-bit lane for `dpps`/`dppd`, summed pairwise per SDM. -/
+def dppSum {k : Nat} (mulOp addOp : BitVec k → BitVec k → BitVec k) (count : Nat)
+    (imm : BitVec 8) (a b : BitVec 128) : BitVec k :=
+  let p (i : Nat) : BitVec k :=
+    if imm.getLsbD (4 + i) then mulOp (a.lane k i) (b.lane k i) else 0#k
+  if count = 2 then addOp (p 0) (p 1) else addOp (addOp (p 0) (p 1)) (addOp (p 2) (p 3))
+
+def dppLane {k : Nat} (mulOp addOp : BitVec k → BitVec k → BitVec k) (count : Nat)
+    (imm : BitVec 8) (a b : BitVec 128) : BitVec 128 :=
+  let sum := dppSum mulOp addOp count imm a b
+  BitVec.ofLanes 128 k fun i => if imm.getLsbD i then sum else 0#k
+
 structure StatusFlags where
   cf : Bool
   pf : Bool
@@ -521,6 +574,13 @@ def AvxRegOrMem.interp {w} [AddressSize]
 match o with
   | .avx r => ret (s.zmms.get r) s
   | .mem a => a.interp s.regs p (fun addr => s.loadAvx (addr.zeroExtend _) w ret checkAlign)
+
+def AvxRegOrMem.interpScalar {w} [AddressSize]
+  (o : AvxRegOrMem w) (ew : Width) (s : MachineData) (p : Std.Rco Int64)
+  (ret : ew.type → MachineData → Effects) :=
+match o with
+  | .avx r => ret ((s.zmms.get r).take ew.bits) s
+  | .mem a => a.interp s.regs p (fun addr => s.load (addr.zeroExtend _) ew ret)
 
 @[kstep]
 def MachineData.setReg (s : MachineData) {w} (r : Reg w) (v : w.type) : MachineData :=
@@ -1012,6 +1072,116 @@ match i with
     src.interp s p (checkAlign := true) (fun w s =>
     dst.interp s p (fun sums s =>
       s.setAvxLegacy dst ((Sha256.msg2 (sums.setWidth 128) (w.setWidth 128)).setWidth _) p next))
+  -- Legacy SSE compare (imm8[7:3] reserved) and VEX compare (imm8[7:5] reserved)
+  | .cmpps dst src imm =>
+    src.interp s p (checkAlign := true) (fun b s =>
+    imm.interp p (fun imm =>
+      let i := (imm.toBitVec.take 8).toNat
+      if i ≥ 8 then undefined (fun v => next (s.setAvxLegacyReg dst v))
+      else next (s.setAvxLegacyReg dst (BitVec.packedBinOp 32 (f32CmpPred i) (s.zmms.get dst) b))))
+  | .cmppd dst src imm =>
+    src.interp s p (checkAlign := true) (fun b s =>
+    imm.interp p (fun imm =>
+      let i := (imm.toBitVec.take 8).toNat
+      if i ≥ 8 then undefined (fun v => next (s.setAvxLegacyReg dst v))
+      else next (s.setAvxLegacyReg dst (BitVec.packedBinOp 64 (f64CmpPred i) (s.zmms.get dst) b))))
+  | .cmpss dst src imm =>
+    src.interpScalar .W32 s p (fun b s =>
+    imm.interp p (fun imm =>
+      let i := (imm.toBitVec.take 8).toNat
+      if i ≥ 8 then undefined (fun v => next (s.setAvxLegacyReg dst v))
+      else
+        let a := s.zmms.get dst
+        next (s.setAvxLegacyReg dst (a.replaceLow (f32CmpPred i (a.take 32) b)))))
+  | .cmpsd dst src imm =>
+    src.interpScalar .W64 s p (fun b s =>
+    imm.interp p (fun imm =>
+      let i := (imm.toBitVec.take 8).toNat
+      if i ≥ 8 then undefined (fun v => next (s.setAvxLegacyReg dst v))
+      else
+        let a := s.zmms.get dst
+        next (s.setAvxLegacyReg dst (a.replaceLow (f64CmpPred i (a.take 64) b)))))
+  | .vcmpps dst src1 src2 imm =>
+    src2.interp s p (fun b s =>
+    imm.interp p (fun imm =>
+      let i := (imm.toBitVec.take 8).toNat
+      if i ≥ 32 then undefined (fun v => next (s.setAvxReg dst v))
+      else next (s.setAvxReg dst (BitVec.packedBinOp 32 (f32CmpPred i) (s.zmms.get src1) b))))
+  | .vcmppd dst src1 src2 imm =>
+    src2.interp s p (fun b s =>
+    imm.interp p (fun imm =>
+      let i := (imm.toBitVec.take 8).toNat
+      if i ≥ 32 then undefined (fun v => next (s.setAvxReg dst v))
+      else next (s.setAvxReg dst (BitVec.packedBinOp 64 (f64CmpPred i) (s.zmms.get src1) b))))
+  | .vcmpss dst src1 src2 imm =>
+    src2.interpScalar .W32 s p (fun b s =>
+    imm.interp p (fun imm =>
+      let i := (imm.toBitVec.take 8).toNat
+      if i ≥ 32 then undefined (fun v => next (s.setAvxReg dst v))
+      else
+        let a := s.zmms.get src1
+        next (s.setAvxReg dst (a.replaceLow (f32CmpPred i (a.take 32) b)))))
+  | .vcmpsd dst src1 src2 imm =>
+    src2.interpScalar .W64 s p (fun b s =>
+    imm.interp p (fun imm =>
+      let i := (imm.toBitVec.take 8).toNat
+      if i ≥ 32 then undefined (fun v => next (s.setAvxReg dst v))
+      else
+        let a := s.zmms.get src1
+        next (s.setAvxReg dst (a.replaceLow (f64CmpPred i (a.take 64) b)))))
+  -- Dot products: NaN sum written to any lane leaves the vector result implementation-dependent (SDM).
+  | .dpps dst src imm =>
+    src.interp s p (checkAlign := true) (fun b s =>
+    imm.interp p (fun imm =>
+      let i := imm.toBitVec.take 8
+      let a := s.zmms.get dst
+      let mul := sseBinOp (· * ·)
+      let add := sseBinOp (· + ·)
+      if i.toNat % 16 != 0 && (List.range (w.bits / 128)).any (fun l =>
+          (dppSum mul add 4 i (a.lane 128 l) (b.lane 128 l)).toFloat32.isNaN) then
+        undefined (fun v => next (s.setAvxLegacyReg dst v))
+      else
+        next (s.setAvxLegacyReg dst (BitVec.ofLanes w.bits 128 fun l =>
+          dppLane mul add 4 i (a.lane 128 l) (b.lane 128 l)))))
+  | .dppd dst src imm =>
+    src.interp s p (checkAlign := true) (fun b s =>
+    imm.interp p (fun imm =>
+      let i := imm.toBitVec.take 8
+      let a := s.zmms.get dst
+      let mul := sseBinOp64 (· * ·)
+      let add := sseBinOp64 (· + ·)
+      if i.toNat % 4 != 0 && (List.range (w.bits / 128)).any (fun l =>
+          (dppSum mul add 2 i (a.lane 128 l) (b.lane 128 l)).toFloat.isNaN) then
+        undefined (fun v => next (s.setAvxLegacyReg dst v))
+      else
+        next (s.setAvxLegacyReg dst (BitVec.ofLanes w.bits 128 fun l =>
+          dppLane mul add 2 i (a.lane 128 l) (b.lane 128 l)))))
+  | .vdpps dst src1 src2 imm =>
+    src2.interp s p (fun b s =>
+    imm.interp p (fun imm =>
+      let i := imm.toBitVec.take 8
+      let a := s.zmms.get src1
+      let mul := sseBinOp (· * ·)
+      let add := sseBinOp (· + ·)
+      if i.toNat % 16 != 0 && (List.range (w.bits / 128)).any (fun l =>
+          (dppSum mul add 4 i (a.lane 128 l) (b.lane 128 l)).toFloat32.isNaN) then
+        undefined (fun v => next (s.setAvxReg dst v))
+      else
+        next (s.setAvxReg dst (BitVec.ofLanes w.bits 128 fun l =>
+          dppLane mul add 4 i (a.lane 128 l) (b.lane 128 l)))))
+  | .vdppd dst src1 src2 imm =>
+    src2.interp s p (fun b s =>
+    imm.interp p (fun imm =>
+      let i := imm.toBitVec.take 8
+      let a := s.zmms.get src1
+      let mul := sseBinOp64 (· * ·)
+      let add := sseBinOp64 (· + ·)
+      if i.toNat % 4 != 0 && (List.range (w.bits / 128)).any (fun l =>
+          (dppSum mul add 2 i (a.lane 128 l) (b.lane 128 l)).toFloat.isNaN) then
+        undefined (fun v => next (s.setAvxReg dst v))
+      else
+        next (s.setAvxReg dst (BitVec.ofLanes w.bits 128 fun l =>
+          dppLane mul add 2 i (a.lane 128 l) (b.lane 128 l)))))
   -- VEX and EVEX forms clear the destination's bits above the operation width.
   | .vmovdqu32 dst src => src.interp s p (fun val s => s.setAvx dst val p next)
   | .vmovdqa32 dst src =>

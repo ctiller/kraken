@@ -76,6 +76,18 @@ def corpus : List String := [
   "vmovq %xmm12, %xmm13", "vzeroupper",
   "sha256rnds2 %xmm0, %xmm2, %xmm1", "sha256rnds2 (%rax), %xmm3", "sha256rnds2 %xmm0, %xmm4", "sha256msg1 %xmm4, %xmm5",
   "sha256msg2 16(%rsp), %xmm6",
+  "cmpps $0, %xmm1, %xmm0", "cmpps $7, (%rsp), %xmm2",
+  "cmppd $1, %xmm3, %xmm4", "cmppd $6, 16(%rsp), %xmm5",
+  "cmpss $2, %xmm6, %xmm7", "cmpss $5, 4(%rax), %xmm8",
+  "cmpsd $3, %xmm9, %xmm10", "cmpsd $4, 8(%rax), %xmm11",
+  "vcmpps $17, %xmm1, %xmm2, %xmm0", "vcmpps $31, (%rsp), %ymm3, %ymm4",
+  "vcmppd $12, %xmm5, %xmm6, %xmm7", "vcmppd $28, 32(%rsp), %ymm8, %ymm9",
+  "vcmpss $14, %xmm10, %xmm11, %xmm12", "vcmpss $24, 4(%rax), %xmm13, %xmm14",
+  "vcmpsd $15, %xmm0, %xmm1, %xmm2", "vcmpsd $29, 8(%rax), %xmm3, %xmm4",
+  "dpps $0xf1, %xmm1, %xmm0", "dpps $0x7f, (%rsp), %xmm2",
+  "dppd $0x31, %xmm3, %xmm4", "dppd $0x33, 16(%rsp), %xmm5",
+  "vdpps $0xf1, %xmm1, %xmm2, %xmm0", "vdpps $0xff, 32(%rsp), %ymm3, %ymm4",
+  "vdppd $0x31, %xmm5, %xmm6, %xmm7", "vdppd $0x33, (%rsp), %xmm8, %xmm9",
   "vmovdqu32 (%rsp), %zmm0", "vmovdqa32 %zmm1, 64(%rsp)", "vpaddd %zmm2, %zmm3, %zmm4",
   "vpaddd (%rax), %ymm5, %ymm6", "vprord $7, %zmm7, %zmm8", "vpsrld $3, %xmm9, %xmm10",
   "vpternlogd $0xca, %zmm11, %zmm12, %zmm13", "vpternlogd $0x96, 64(%rsp), %zmm14, %zmm31",
@@ -113,6 +125,15 @@ run_meta do
 
 run_meta do
   assert! ← ["cmove %ax, %bx", "cmovzl %eax, %ebx", "cmovnew %ax, %bx", "cmovnel %eax, %ebx", "cmovneq %rax, %rbx"].allM roundtrips
+
+run_meta do
+  assert! ← [
+    "cmpeqps %xmm1, %xmm0", "cmpltpd (%rsp), %xmm2", "cmpless 4(%rax), %xmm3",
+    "cmpunordsd %xmm4, %xmm5", "cmpneqps %xmm6, %xmm7", "cmpnltpd %xmm8, %xmm9",
+    "cmpnless %xmm10, %xmm11", "cmpordsd 8(%rax), %xmm12",
+    "vcmpeq_oqps %ymm1, %ymm2, %ymm0", "vcmplt_oqsd 8(%rax), %xmm3, %xmm4",
+    "vcmptrue_uqps (%rsp), %ymm5, %ymm6", "vcmpfalse_ospd %ymm7, %ymm8, %ymm9"
+  ].allM roundtrips
 
 -- Printed form is canonical AT&T.
 run_meta do

@@ -229,6 +229,62 @@ declare_affixes ext_s extends ext_z
 declare_affixes avx_ps
   | /-- Packed single-precision floating-point (32-bit lanes). -/         "ps"
 
+declare_affixes fp_type
+  | /-- Packed single-precision floating-point (32-bit lanes). -/         "ps"
+  | /-- Packed double-precision floating-point (64-bit lanes). -/         "pd"
+  | /-- Scalar single-precision floating-point (low 32 bits). -/          "ss"
+  | /-- Scalar double-precision floating-point (low 64 bits). -/          "sd"
+
+declare_affixes fp_cmp_pred_sse
+  | /-- Equal, ordered, non-signaling (predicate 0). -/                   "eq"
+  | /-- Less-than, ordered, signaling (predicate 1). -/                   "lt"
+  | /-- Less-than-or-equal, ordered, signaling (predicate 2). -/          "le"
+  | /-- Unordered, non-signaling (predicate 3). -/                        "unord"
+  | /-- Not-equal, unordered, non-signaling (predicate 4). -/             "neq"
+  | /-- Not-less-than, unordered, signaling (predicate 5). -/             "nlt"
+  | /-- Not-less-than-or-equal, unordered, signaling (predicate 6). -/    "nle"
+  | /-- Ordered, non-signaling (predicate 7). -/                          "ord"
+
+declare_affixes fp_cmp_pred_vex extends fp_cmp_pred_sse
+  | /-- Equal, ordered, non-signaling (predicate 0). -/                   "eq_oq"
+  | /-- Less-than, ordered, signaling (predicate 1). -/                   "lt_os"
+  | /-- Less-than-or-equal, ordered, signaling (predicate 2). -/          "le_os"
+  | /-- Unordered, non-signaling (predicate 3). -/                        "unord_q"
+  | /-- Not-equal, unordered, non-signaling (predicate 4). -/             "neq_uq"
+  | /-- Not-less-than, unordered, signaling (predicate 5). -/             "nlt_us"
+  | /-- Not-less-than-or-equal, unordered, signaling (predicate 6). -/    "nle_us"
+  | /-- Ordered, non-signaling (predicate 7). -/                          "ord_q"
+  | /-- Equal, unordered, non-signaling (predicate 8). -/                 "eq_uq"
+  | /-- Not-greater-than-or-equal, unordered, signaling (predicate 9). -/ "nge"
+  | /-- Not-greater-than-or-equal, unordered, signaling (predicate 9). -/ "nge_us"
+  | /-- Not-greater-than, unordered, signaling (predicate 10). -/         "ngt"
+  | /-- Not-greater-than, unordered, signaling (predicate 10). -/         "ngt_us"
+  | /-- False, ordered, non-signaling (predicate 11). -/                  "false"
+  | /-- False, ordered, non-signaling (predicate 11). -/                  "false_oq"
+  | /-- Not-equal, ordered, non-signaling (predicate 12). -/              "neq_oq"
+  | /-- Greater-than-or-equal, ordered, signaling (predicate 13). -/      "ge"
+  | /-- Greater-than-or-equal, ordered, signaling (predicate 13). -/      "ge_os"
+  | /-- Greater-than, ordered, signaling (predicate 14). -/               "gt"
+  | /-- Greater-than, ordered, signaling (predicate 14). -/               "gt_os"
+  | /-- True, unordered, non-signaling (predicate 15). -/                 "true"
+  | /-- True, unordered, non-signaling (predicate 15). -/                 "true_uq"
+  | /-- Equal, ordered, signaling (predicate 16). -/                      "eq_os"
+  | /-- Less-than, ordered, non-signaling (predicate 17). -/              "lt_oq"
+  | /-- Less-than-or-equal, ordered, non-signaling (predicate 18). -/     "le_oq"
+  | /-- Unordered, signaling (predicate 19). -/                           "unord_s"
+  | /-- Not-equal, unordered, signaling (predicate 20). -/                "neq_us"
+  | /-- Not-less-than, unordered, non-signaling (predicate 21). -/        "nlt_uq"
+  | /-- Not-less-than-or-equal, unordered, non-signaling (predicate 22). -/ "nle_uq"
+  | /-- Ordered, signaling (predicate 23). -/                             "ord_s"
+  | /-- Equal, unordered, signaling (predicate 24). -/                    "eq_us"
+  | /-- Not-greater-than-or-equal, unordered, non-signaling (predicate 25). -/ "nge_uq"
+  | /-- Not-greater-than, unordered, non-signaling (predicate 26). -/     "ngt_uq"
+  | /-- False, ordered, signaling (predicate 27). -/                      "false_os"
+  | /-- Not-equal, ordered, signaling (predicate 28). -/                  "neq_os"
+  | /-- Greater-than-or-equal, ordered, non-signaling (predicate 29). -/  "ge_oq"
+  | /-- Greater-than, ordered, non-signaling (predicate 30). -/           "gt_oq"
+  | /-- True, unordered, signaling (predicate 31). -/                     "true_us"
+
 /-- Binary ALU/move mnemonics taking `(src : Operand, dst : RegOrMem)`. -/
 declare_syntax_cat x64_bin_op (behavior := both)
 /-- Integer addition (`dst ← dst + src`). -/
@@ -350,6 +406,46 @@ syntax &"vprord" : x64_avx_imm_op
 /-- Shift packed doublewords logical right by immediate count (AVX-512). -/
 syntax &"vpsrld" : x64_avx_imm_op
 
+/-- Legacy SSE binary instructions taking an 8-bit immediate (`$imm, src, %dst`). -/
+declare_syntax_cat x64_sse_bin_imm_op (behavior := both)
+/-- Compare packed single-precision floating-point values (SSE). -/
+syntax &"cmpps" : x64_sse_bin_imm_op
+/-- Compare packed double-precision floating-point values (SSE2). -/
+syntax &"cmppd" : x64_sse_bin_imm_op
+/-- Compare scalar single-precision floating-point values (SSE). -/
+syntax &"cmpss" : x64_sse_bin_imm_op
+/-- Compare scalar double-precision floating-point values (SSE2). -/
+syntax &"cmpsd" : x64_sse_bin_imm_op
+/-- Dot product of packed single-precision floating-point values (SSE4.1). -/
+syntax &"dpps"  : x64_sse_bin_imm_op
+/-- Dot product of packed double-precision floating-point values (SSE4.1). -/
+syntax &"dppd"  : x64_sse_bin_imm_op
+
+/-- VEX 3-operand instructions taking an 8-bit immediate (`$imm, src2, %src1, %dst`). -/
+declare_syntax_cat x64_vex_bin_imm_op (behavior := both)
+/-- Compare packed single-precision floating-point values (AVX). -/
+syntax &"vcmpps" : x64_vex_bin_imm_op
+/-- Compare packed double-precision floating-point values (AVX). -/
+syntax &"vcmppd" : x64_vex_bin_imm_op
+/-- Compare scalar single-precision floating-point values (AVX). -/
+syntax &"vcmpss" : x64_vex_bin_imm_op
+/-- Compare scalar double-precision floating-point values (AVX). -/
+syntax &"vcmpsd" : x64_vex_bin_imm_op
+/-- Dot product of packed single-precision floating-point values (AVX). -/
+syntax &"vdpps"  : x64_vex_bin_imm_op
+/-- Dot product of packed double-precision floating-point values (AVX). -/
+syntax &"vdppd"  : x64_vex_bin_imm_op
+
+/-- Legacy SSE floating-point compare pseudo-ops (`cmp<pred><type> src, %dst`). -/
+declare_syntax_cat x64_sse_cmp_pseudo_op (behavior := both)
+/-- Floating-point compare pseudo-op (SSE/SSE2). -/
+syntax_affixed (suffixes := fp_cmp_pred_sse, fp_type) "cmp" : x64_sse_cmp_pseudo_op
+
+/-- VEX floating-point compare pseudo-ops (`vcmp<pred><type> src2, %src1, %dst`). -/
+declare_syntax_cat x64_vex_cmp_pseudo_op (behavior := both)
+/-- Floating-point compare pseudo-op (AVX). -/
+syntax_affixed (suffixes := fp_cmp_pred_vex, fp_type) "vcmp" : x64_vex_cmp_pseudo_op
+
 /-- VEX 32/64-bit transfer mnemonics (`vmovd`, `vmovq`). -/
 declare_syntax_cat x64_vmov_gp_op (behavior := both)
 /-- Move doubleword between XMM and 32-bit GPR/memory (zeroing upper bits). -/
@@ -441,6 +537,10 @@ syntax withPosition(&"sha256rnds2" ppSpace lineEq x64_avx_operand ", " lineEq x6
 syntax withPosition(&"sha256rnds2" ppSpace lineEq x64_avx_reg ", "  x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
 syntax withPosition(&"vpaddd" ppSpace lineEq x64_avx_operand ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
 syntax withPosition(x64_avx_imm_op ppSpace lineEq x64_imm ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
+syntax withPosition(x64_sse_bin_imm_op ppSpace lineEq x64_imm ", " lineEq x64_avx_operand ", " lineEq x64_avx_reg) : x64_instr
+syntax withPosition(x64_vex_bin_imm_op ppSpace lineEq x64_imm ", " lineEq x64_avx_operand ", " lineEq x64_avx_reg ", " lineEq x64_avx_reg) : x64_instr
+syntax withPosition(x64_sse_cmp_pseudo_op ppSpace lineEq x64_avx_operand ", " lineEq x64_avx_reg) : x64_instr
+syntax withPosition(x64_vex_cmp_pseudo_op ppSpace lineEq x64_avx_operand ", " lineEq x64_avx_reg ", " lineEq x64_avx_reg) : x64_instr
 syntax withPosition(&"vpternlogd" ppSpace lineEq x64_imm ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
 syntax (priority := low) withPosition(x64_vmov_gp_op ppSpace lineEq x64_avx_reg ", " lineEq x64_avx_reg) : x64_instr
 syntax withPosition(x64_vmov_gp_op ppSpace lineEq x64_avx_reg ", " lineEq x64_operand) : x64_instr

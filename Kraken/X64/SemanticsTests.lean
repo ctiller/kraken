@@ -79,3 +79,93 @@ private def busy : MachineData :=
     Operation.interp (w := .W64) (.jcc .z "missing_target") ⟨0, 2⟩ { s with status := { s.status with zf := true } } (fun st => .done ⟨st, 2⟩) (fun a st => .done ⟨st, a⟩)) with
   | .resolve_label l _ => l == "missing_target"
   | _ => false
+
+/-! Floating-point comparisons and dot products: reserved immediates, NaN undefinedness,
+    alignment, and scalar 4/8-byte access spans. -/
+
+private def runAvx {w : AvxWidth} (op : AvxOperation w) (st : MachineData) : Effects :=
+  letI : AddressSize := ⟨.W64⟩
+  op.interp ⟨0, 4⟩ st (fun st => .done ⟨st, 4⟩)
+
+private partial def isUndefined : Effects → Bool
+  | @Effects.undefined _ _ _ => true
+  | .require_read_access _ ok => isUndefined (ok ())
+  | .require_write_access _ ok => isUndefined (ok ())
+  | _ => false
+
+private def memAt (addr : Int64) : AddrExpr := ⟨none, none, .int64 addr⟩
+
+-- Reserved immediate bits: legacy cmp* >= 8 -> .undefined, VEX vcmp* >= 32 -> .undefined.
+#guard [
+  AvxOperation.cmpps (.xmm .mm0) (.avx (.xmm .mm1)) (.int64 8),
+  AvxOperation.cmppd (.xmm .mm0) (.avx (.xmm .mm1)) (.int64 255),
+  AvxOperation.cmpss (.xmm .mm0) (.avx (.xmm .mm1)) (.int64 8),
+  AvxOperation.cmpsd (.xmm .mm0) (.avx (.xmm .mm1)) (.int64 16),
+  AvxOperation.vcmpps (.xmm .mm0) (.xmm .mm1) (.avx (.xmm .mm2)) (.int64 32),
+  AvxOperation.vcmppd (.xmm .mm0) (.xmm .mm1) (.avx (.xmm .mm2)) (.int64 255),
+  AvxOperation.vcmpss (.xmm .mm0) (.xmm .mm1) (.avx (.xmm .mm2)) (.int64 32),
+  AvxOperation.vcmpsd (.xmm .mm0) (.xmm .mm1) (.avx (.xmm .mm2)) (.int64 64)
+].all fun op => isUndefined (runAvx op s)
+
+#guard [
+  AvxOperation.cmpps (.xmm .mm0) (.avx (.xmm .mm1)) (.int64 7),
+  AvxOperation.cmppd (.xmm .mm0) (.avx (.xmm .mm1)) (.int64 7),
+  AvxOperation.cmpss (.xmm .mm0) (.avx (.xmm .mm1)) (.int64 7),
+  AvxOperation.cmpsd (.xmm .mm0) (.avx (.xmm .mm1)) (.int64 7),
+  AvxOperation.vcmpps (.xmm .mm0) (.xmm .mm1) (.avx (.xmm .mm2)) (.int64 31),
+  AvxOperation.vcmppd (.xmm .mm0) (.xmm .mm1) (.avx (.xmm .mm2)) (.int64 31),
+  AvxOperation.vcmpss (.xmm .mm0) (.xmm .mm1) (.avx (.xmm .mm2)) (.int64 31),
+  AvxOperation.vcmpsd (.xmm .mm0) (.xmm .mm1) (.avx (.xmm .mm2)) (.int64 31)
+].all fun op => !isUndefined (runAvx op s)
+
+-- Dot products: NaN sum written to any lane -> .undefined; masked-off output or input -> deterministic.
+private def sNaN32 : MachineData :=
+  { s with zmms := s.zmms.set (.xmm .mm0) 0x7fc00000#128 |>.set (.xmm .mm1) 0x3f800000#128 }
+
+private def sNaN64 : MachineData :=
+  { s with zmms := s.zmms.set (.xmm .mm0) 0x7ff8000000000000#128 |>.set (.xmm .mm1) 0x3ff0000000000000#128 }
+
+#guard isUndefined (runAvx (.dpps (.xmm .mm0) (.avx (.xmm .mm1)) (.int64 0xf1)) sNaN32)
+#guard isUndefined (runAvx (.vdpps (.xmm .mm2) (.xmm .mm0) (.avx (.xmm .mm1)) (.int64 0x11)) sNaN32)
+#guard isUndefined (runAvx (.dppd (.xmm .mm0) (.avx (.xmm .mm1)) (.int64 0x31)) sNaN64)
+#guard isUndefined (runAvx (.vdppd (.xmm .mm2) (.xmm .mm0) (.avx (.xmm .mm1)) (.int64 0x11)) sNaN64)
+-- Output mask 0 (0xf0 / 0x30) or input lane 0 masked off (0xe1 / 0x21) produces deterministic 0.
+#guard !isUndefined (runAvx (.dpps (.xmm .mm0) (.avx (.xmm .mm1)) (.int64 0xf0)) sNaN32)
+#guard !isUndefined (runAvx (.dpps (.xmm .mm0) (.avx (.xmm .mm1)) (.int64 0xe1)) sNaN32)
+#guard !isUndefined (runAvx (.dppd (.xmm .mm0) (.avx (.xmm .mm1)) (.int64 0x30)) sNaN64)
+#guard !isUndefined (runAvx (.dppd (.xmm .mm0) (.avx (.xmm .mm1)) (.int64 0x21)) sNaN64)
+
+-- Scalar 4-byte / 8-byte unaligned memory access spans.
+#guard accessChecks (runAvx (.cmpss (.xmm .mm0) (.mem (memAt 0x1001)) (.int64 0)) s) ==
+  some ([(0x1001, 0x1005)], [])
+#guard accessChecks (runAvx (.vcmpss (.xmm .mm0) (.xmm .mm1) (.mem (memAt 0x1001)) (.int64 17)) s) ==
+  some ([(0x1001, 0x1005)], [])
+#guard accessChecks (runAvx (.cmpsd (.xmm .mm0) (.mem (memAt 0x1001)) (.int64 0)) s) ==
+  some ([(0x1001, 0x1009)], [])
+#guard accessChecks (runAvx (.vcmpsd (.xmm .mm0) (.xmm .mm1) (.mem (memAt 0x1001)) (.int64 17)) s) ==
+  some ([(0x1001, 0x1009)], [])
+
+-- Legacy packed cmpps/cmppd/dpps/dppd require 16-byte alignment; VEX forms allow unaligned memory.
+#guard [
+  AvxOperation.cmpps (.xmm .mm0) (.mem (memAt 0x1001)) (.int64 0),
+  AvxOperation.cmppd (.xmm .mm0) (.mem (memAt 0x1001)) (.int64 0),
+  AvxOperation.dpps  (.xmm .mm0) (.mem (memAt 0x1001)) (.int64 0xf1),
+  AvxOperation.dppd  (.xmm .mm0) (.mem (memAt 0x1001)) (.int64 0x31)
+].all fun op => match runAvx op s with | .gp_unaligned 0x1001 16 => true | _ => false
+
+#guard accessChecks (runAvx (.cmpps (.xmm .mm0) (.mem (memAt 0x1000)) (.int64 0)) s) ==
+  some ([(0x1000, 0x1010)], [])
+#guard accessChecks (runAvx (.vcmpps (.ymm .mm0) (.ymm .mm1) (.mem (memAt 0x1001)) (.int64 17)) s) ==
+  some ([(0x1001, 0x1021)], [])
+#guard accessChecks (runAvx (.vdpps (.ymm .mm0) (.ymm .mm1) (.mem (memAt 0x1001)) (.int64 0xf1)) s) ==
+  some ([(0x1001, 0x1021)], [])
+#guard accessChecks (runAvx (.vdppd (.xmm .mm0) (.xmm .mm1) (.mem (memAt 0x1001)) (.int64 0x31)) s) ==
+  some ([(0x1001, 0x1011)], [])
+
+-- Status flags and direction flag are unchanged.
+#guard match runAvx (.cmpps (.xmm .mm0) (.avx (.xmm .mm1)) (.int64 0)) { busy with df := true } with
+  | .done st => st.data.status == busy.status && st.data.df == true
+  | _ => false
+#guard match runAvx (.dpps (.xmm .mm0) (.avx (.xmm .mm1)) (.int64 0xf1)) { busy with df := true } with
+  | .done st => st.data.status == busy.status && st.data.df == true
+  | _ => false

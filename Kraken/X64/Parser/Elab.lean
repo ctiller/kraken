@@ -597,6 +597,82 @@ def elabAvxImmOp (stx : TSyntax `x64_avx_imm_op) : TermElabM Expr := withRef stx
   | `(x64_avx_imm_op| vpsrld)  => pure (mkConst ``AvxOperation.vpsrld)
   | _                          => throwError "invalid AVX immediate mnemonic"
 
+/-- The `AvxOperation` constructor of an `x64_sse_bin_imm_op`. -/
+def elabSseBinImmOp (stx : TSyntax `x64_sse_bin_imm_op) : TermElabM Expr := withRef stx do
+  match stx with
+  | `(x64_sse_bin_imm_op| cmpps) => pure (mkConst ``AvxOperation.cmpps)
+  | `(x64_sse_bin_imm_op| cmppd) => pure (mkConst ``AvxOperation.cmppd)
+  | `(x64_sse_bin_imm_op| cmpss) => pure (mkConst ``AvxOperation.cmpss)
+  | `(x64_sse_bin_imm_op| cmpsd) => pure (mkConst ``AvxOperation.cmpsd)
+  | `(x64_sse_bin_imm_op| dpps)  => pure (mkConst ``AvxOperation.dpps)
+  | `(x64_sse_bin_imm_op| dppd)  => pure (mkConst ``AvxOperation.dppd)
+  | _                            => throwError "invalid SSE immediate mnemonic"
+
+/-- The `AvxOperation` constructor and fixed width (if 128-bit only) of an `x64_vex_bin_imm_op`. -/
+def elabVexBinImmOp (stx : TSyntax `x64_vex_bin_imm_op) : TermElabM (Expr × Option AvxWidth) := withRef stx do
+  match stx with
+  | `(x64_vex_bin_imm_op| vcmpps) => pure (mkConst ``AvxOperation.vcmpps, none)
+  | `(x64_vex_bin_imm_op| vcmppd) => pure (mkConst ``AvxOperation.vcmppd, none)
+  | `(x64_vex_bin_imm_op| vcmpss) => pure (mkConst ``AvxOperation.vcmpss, some .W128)
+  | `(x64_vex_bin_imm_op| vcmpsd) => pure (mkConst ``AvxOperation.vcmpsd, some .W128)
+  | `(x64_vex_bin_imm_op| vdpps)  => pure (mkConst ``AvxOperation.vdpps,  none)
+  | `(x64_vex_bin_imm_op| vdppd)  => pure (mkConst ``AvxOperation.vdppd,  some .W128)
+  | _                             => throwError "invalid VEX immediate mnemonic"
+
+/-- Evaluate a floating-point comparison pseudo-op predicate name into its 5-bit immediate (SDM Table 3-1). -/
+def evalFpCmpPred? : String → Option Nat
+  | "eq"    | "eq_oq"    => some 0
+  | "lt"    | "lt_os"    => some 1
+  | "le"    | "le_os"    => some 2
+  | "unord" | "unord_q"  => some 3
+  | "neq"   | "neq_uq"   => some 4
+  | "nlt"   | "nlt_us"   => some 5
+  | "nle"   | "nle_us"   => some 6
+  | "ord"   | "ord_q"    => some 7
+  | "eq_uq"              => some 8
+  | "nge"   | "nge_us"   => some 9
+  | "ngt"   | "ngt_us"   => some 10
+  | "false" | "false_oq" => some 11
+  | "neq_oq"             => some 12
+  | "ge"    | "ge_os"    => some 13
+  | "gt"    | "gt_os"    => some 14
+  | "true"  | "true_uq"  => some 15
+  | "eq_os"              => some 16
+  | "lt_oq"              => some 17
+  | "le_oq"              => some 18
+  | "unord_s"            => some 19
+  | "neq_us"             => some 20
+  | "nlt_uq"             => some 21
+  | "nle_uq"             => some 22
+  | "ord_s"              => some 23
+  | "eq_us"              => some 24
+  | "nge_uq"             => some 25
+  | "ngt_uq"             => some 26
+  | "false_os"           => some 27
+  | "neq_os"             => some 28
+  | "ge_oq"              => some 29
+  | "gt_oq"              => some 30
+  | "true_us"            => some 31
+  | _                    => none
+
+/-- The constructor, fixed width (if 128-bit only), and predicate immediate of a compare pseudo-op. -/
+def elabCmpPseudoOp (vex : Bool) (stx : Syntax) : TermElabM (Expr × Option AvxWidth × Nat) := withRef stx do
+  let sfx ← getAffixedSuffix stx
+  let ty := (sfx.takeEnd 2).toString
+  let pred := (sfx.dropEnd 2).toString
+  let some predIdx := evalFpCmpPred? pred | throwError "invalid compare predicate '{pred}'"
+  let (mk, width?) ← match vex, ty with
+    | false, "ps" => pure (mkConst ``AvxOperation.cmpps,  some .W128)
+    | false, "pd" => pure (mkConst ``AvxOperation.cmppd,  some .W128)
+    | false, "ss" => pure (mkConst ``AvxOperation.cmpss,  some .W128)
+    | false, "sd" => pure (mkConst ``AvxOperation.cmpsd,  some .W128)
+    | true,  "ps" => pure (mkConst ``AvxOperation.vcmpps, none)
+    | true,  "pd" => pure (mkConst ``AvxOperation.vcmppd, none)
+    | true,  "ss" => pure (mkConst ``AvxOperation.vcmpss, some .W128)
+    | true,  "sd" => pure (mkConst ``AvxOperation.vcmpsd, some .W128)
+    | _, _        => throwError "invalid floating-point compare type '{ty}'"
+  pure (mk, width?, predIdx)
+
 /-- The scalar transfer width of `vmovd` (`.W32`) or `vmovq` (`.W64`). -/
 def evalVmovGpWidth (stx : TSyntax `x64_vmov_gp_op) : TermElabM Width := withRef stx do
   match stx with
@@ -754,6 +830,38 @@ def elabInstr (stx : TSyntax `x64_instr) : TermElabM Expr := withRef stx do
       let src ← elabAvxRegOrMem src
       let dst ← elabAvxRegOrMem dst
       mkAppWidth mk #[dst, src, imm]
+  | `(x64_instr| $op:x64_sse_bin_imm_op $imm:x64_imm, $src:x64_avx_operand, $dst:x64_avx_reg) =>
+    mkAvxInstr (width? := some .W128) do
+      let mk ← elabSseBinImmOp op
+      let imm ← elabImm imm
+      let src ← elabAvxRegOrMem src
+      let dst ← elabAvxReg dst
+      mkAppWidth mk #[dst, src, imm]
+  | `(x64_instr| $op:x64_vex_bin_imm_op $imm:x64_imm, $src2:x64_avx_operand, $src1:x64_avx_reg, $dst:x64_avx_reg) =>
+    let (mk, width?) ← elabVexBinImmOp op
+    mkAvxInstr (width? := width?) do
+      let imm ← elabImm imm
+      let src2 ← elabAvxRegOrMem src2
+      let src1 ← elabAvxReg src1
+      let dst ← elabAvxReg dst
+      if evalAvxWidth? (← instantiateMVars (← getOperandWidth)) == some .W512 then
+        throwErrorAt op "expected 128-bit or 256-bit AVX register"
+      mkAppWidth mk #[dst, src1, src2, imm]
+  | `(x64_instr| $op:x64_sse_cmp_pseudo_op $src:x64_avx_operand, $dst:x64_avx_reg) =>
+    let (mk, width?, pred) ← elabCmpPseudoOp false op
+    mkAvxInstr (width? := width?) do
+      let src ← elabAvxRegOrMem src
+      let dst ← elabAvxReg dst
+      mkAppWidth mk #[dst, src, toExpr (ConstExpr.int64 (.ofNat pred))]
+  | `(x64_instr| $op:x64_vex_cmp_pseudo_op $src2:x64_avx_operand, $src1:x64_avx_reg, $dst:x64_avx_reg) =>
+    let (mk, width?, pred) ← elabCmpPseudoOp true op
+    mkAvxInstr (width? := width?) do
+      let src2 ← elabAvxRegOrMem src2
+      let src1 ← elabAvxReg src1
+      let dst ← elabAvxReg dst
+      if evalAvxWidth? (← instantiateMVars (← getOperandWidth)) == some .W512 then
+        throwErrorAt op "expected 128-bit or 256-bit AVX register"
+      mkAppWidth mk #[dst, src1, src2, toExpr (ConstExpr.int64 (.ofNat pred))]
   | `(x64_instr| vpternlogd $imm:x64_imm, $src3:x64_avx_operand, $src2:x64_avx_operand, $dst:x64_avx_operand) =>
     mkAvxInstr do
       let imm ← elabImm imm

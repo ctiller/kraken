@@ -1018,4 +1018,135 @@ info: ⸨prog|
 
 end sse_and_vex
 
+section simd_fp_cmp_dp
+
+run_meta do
+  assert! ← [
+    ⸨prog|
+cmpps $0, %xmm1, %xmm0
+cmppd $3, (%rsp), %xmm2
+cmpss $5, 4(%rax), %xmm3
+cmpsd $7, %xmm4, %xmm5
+dpps $0xf1, (%rsp), %xmm6
+dppd $0x31, %xmm7, %xmm8
+⸩,
+    ⸨prog|
+vcmpps $17, (%rax), %xmm1, %xmm0
+vcmpps $31, 8(%rsp), %ymm2, %ymm3
+vcmppd $12, %ymm4, %ymm5, %ymm6
+vcmpss $14, 4(%rax), %xmm7, %xmm8
+vcmpsd $29, %xmm9, %xmm10, %xmm11
+vdpps $0xf3, (%rsp), %xmm12, %xmm13
+vdpps $0xff, 32(%rsp), %ymm14, %ymm15
+vdppd $0x31, 16(%rsp), %xmm0, %xmm1
+⸩,
+    ⸨prog|
+cmpeqps %xmm1, %xmm0
+cmpltpd (%rsp), %xmm2
+cmpless 4(%rax), %xmm3
+cmpunordsd %xmm4, %xmm5
+cmpneqps %xmm6, %xmm7
+cmpnltpd %xmm8, %xmm9
+cmpnless %xmm10, %xmm11
+cmpordsd 8(%rax), %xmm12
+⸩,
+    ⸨prog|
+vcmpeqps %xmm1, %xmm2, %xmm0
+vcmpeq_oqps %ymm1, %ymm2, %ymm0
+vcmplt_oqsd 8(%rax), %xmm3, %xmm4
+vcmptrue_uqps (%rsp), %ymm5, %ymm6
+vcmpfalse_ospd %ymm7, %ymm8, %ymm9
+vcmpge_oqss 4(%rax), %xmm10, %xmm11
+vcmpneq_oqpd %xmm12, %xmm13, %xmm14
+vcmptrue_usss %xmm0, %xmm1, %xmm2
+⸩
+  ].allM agreesWithCombinatorParser
+
+/--
+info: ⸨prog|
+  cmpps $0, %xmm1, %xmm0
+  cmppd $1, (%rsp), %xmm2
+  cmpss $2, 4(%rax), %xmm3
+  cmpsd $3, %xmm4, %xmm5
+  cmpps $4, %xmm1, %xmm0
+  cmppd $5, %xmm1, %xmm0
+  cmpss $6, %xmm1, %xmm0
+  cmpsd $7, %xmm1, %xmm0
+  vcmpps $17, (%rax), %ymm1, %ymm0
+  vcmppd $27, %ymm2, %ymm3, %ymm4
+  vcmpss $15, 4(%rax), %xmm5, %xmm6
+  vcmpsd $31, %xmm7, %xmm8, %xmm9
+  dpps $241, (%rsp), %xmm0
+  dppd $49, %xmm1, %xmm2
+  vdpps $255, 32(%rsp), %ymm3, %ymm4
+  vdppd $49, 16(%rsp), %xmm5, %xmm6⸩ : List _root_.Directive
+-/
+#guard_msgs in
+#check ⸨prog|
+  cmpeqps %xmm1, %xmm0
+  cmpltpd (%rsp), %xmm2
+  cmpless 4(%rax), %xmm3
+  cmpunordsd %xmm4, %xmm5
+  cmpneqps %xmm1, %xmm0
+  cmpnltpd %xmm1, %xmm0
+  cmpnless %xmm1, %xmm0
+  cmpordsd %xmm1, %xmm0
+  vcmplt_oqps (%rax), %ymm1, %ymm0
+  vcmpfalse_ospd %ymm2, %ymm3, %ymm4
+  vcmptrue_uqss 4(%rax), %xmm5, %xmm6
+  vcmptrue_ussd %xmm7, %xmm8, %xmm9
+  dpps $0xf1, (%rsp), %xmm0
+  dppd $0x31, %xmm1, %xmm2
+  vdpps $0xff, 32(%rsp), %ymm3, %ymm4
+  vdppd $0x31, 16(%rsp), %xmm5, %xmm6
+⸩
+
+#guard ⸨instr| cmpeqps %xmm1, %xmm0 ⸩ == ⸨instr| cmpps $0, %xmm1, %xmm0 ⸩
+#guard ⸨instr| vcmplt_oqsd (%rax), %xmm1, %xmm0 ⸩ == ⸨instr| vcmpsd $17, (%rax), %xmm1, %xmm0 ⸩
+#guard ⸨instr| vcmptrue_uqps %ymm2, %ymm1, %ymm0 ⸩ == ⸨instr| vcmpps $15, %ymm2, %ymm1, %ymm0 ⸩
+
+-- Antiquotations work with the new instructions
+variable (av : AvxRegOrMem .W128) (v : AvxReg .W256) in
+/--
+info: ⸨prog|
+  cmpps $1, ❰av❱, %xmm0
+  vcmpps $17, (%rax), %❰v❱, %❰v❱⸩ : List _root_.Directive
+-/
+#guard_msgs in
+#check ⸨prog|
+  cmpltps ❰av❱, %xmm0
+  vcmplt_oqps (%rax), %❰v❱, %❰v❱
+⸩
+
+-- Width validation: legacy SSE, scalar VEX, and vdppd are 128-bit only; vcmpps/vcmppd/vdpps reject 512-bit
+/-- error: type error: w128 != w256 -/
+#guard_msgs in
+#check ⸨prog| vdppd $0x31, %ymm2, %ymm1, %ymm0 ⸩
+
+/-- error: type error: w128 != w256 -/
+#guard_msgs in
+#check ⸨prog| vcmpss $0, %ymm2, %ymm1, %ymm0 ⸩
+
+/-- error: type error: w128 != w256 -/
+#guard_msgs in
+#check ⸨prog| vcmpsd $0, %ymm2, %ymm1, %ymm0 ⸩
+
+/-- error: type error: w128 != w256 -/
+#guard_msgs in
+#check ⸨prog| cmpps $0, %ymm1, %ymm0 ⸩
+
+/-- error: expected 128-bit or 256-bit AVX register -/
+#guard_msgs in
+#check ⸨prog| vdpps $0xf1, %zmm2, %zmm1, %zmm0 ⸩
+
+/-- error: expected 128-bit or 256-bit AVX register -/
+#guard_msgs in
+#check ⸨prog| vcmpps $0, %zmm2, %zmm1, %zmm0 ⸩
+
+/-- error: expected 128-bit or 256-bit AVX register -/
+#guard_msgs in
+#check ⸨prog| vcmpeqps %zmm2, %zmm1, %zmm0 ⸩
+
+end simd_fp_cmp_dp
+
 end Tests

@@ -273,6 +273,20 @@ inductive AvxOperation (w : AvxWidth)
   | sha256rnds2 (_ : AvxDst w) (src : AvxRegOrMem w)  -- reads xmm0 implicitly
   | sha256msg1 (_ : AvxDst w) (src : AvxRegOrMem w)
   | sha256msg2 (_ : AvxDst w) (src : AvxRegOrMem w)
+  -- SSE/AVX floating-point comparisons
+  | cmpps (_ : AvxReg w) (src : AvxRegOrMem w) (imm : ConstExpr)
+  | cmppd (_ : AvxReg w) (src : AvxRegOrMem w) (imm : ConstExpr)
+  | cmpss (_ : AvxReg w) (src : AvxRegOrMem w) (imm : ConstExpr)
+  | cmpsd (_ : AvxReg w) (src : AvxRegOrMem w) (imm : ConstExpr)
+  | vcmpps (_ : AvxReg w) (src1 : AvxReg w) (src2 : AvxRegOrMem w) (imm : ConstExpr)
+  | vcmppd (_ : AvxReg w) (src1 : AvxReg w) (src2 : AvxRegOrMem w) (imm : ConstExpr)
+  | vcmpss (_ : AvxReg w) (src1 : AvxReg w) (src2 : AvxRegOrMem w) (imm : ConstExpr)
+  | vcmpsd (_ : AvxReg w) (src1 : AvxReg w) (src2 : AvxRegOrMem w) (imm : ConstExpr)
+  -- SSE4.1/AVX floating-point dot products
+  | dpps (_ : AvxReg w) (src : AvxRegOrMem w) (imm : ConstExpr)
+  | dppd (_ : AvxReg w) (src : AvxRegOrMem w) (imm : ConstExpr)
+  | vdpps (_ : AvxReg w) (src1 : AvxReg w) (src2 : AvxRegOrMem w) (imm : ConstExpr)
+  | vdppd (_ : AvxReg w) (src1 : AvxReg w) (src2 : AvxRegOrMem w) (imm : ConstExpr)
   -- AVX-512 integer operations, without write-masking
   | vmovdqu32 (_ : AvxDst w) (src : AvxRegOrMem w)
   | vmovdqa32 (_ : AvxDst w) (src : AvxRegOrMem w)

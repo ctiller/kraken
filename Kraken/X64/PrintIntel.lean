@@ -103,6 +103,11 @@ def AvxRegOrMem.toStr {w} (rm : AvxRegOrMem w) (addr_w : Width := .W64) : String
     | .W128 => "XMMWORD PTR " ++ a.toStr addr_w
 instance {w} : ToString (AvxRegOrMem w) where toString rm := rm.toStr
 
+def AvxRegOrMem.toStrScalar {w} (rm : AvxRegOrMem w) (ew : Width) (addr_w : Width := .W64) : String :=
+  match rm with
+  | .avx r => ToString.toString r
+  | .mem a => (RegOrMem.mem (w := ew) a).toStr addr_w
+
 def Operand.toStr {w} (op : Operand w) (addr_w : Width := .W64) : String := match op with
   | .regOrMem rm => rm.toStr addr_w
   | .imm (.int64 i) => toString i
@@ -216,6 +221,18 @@ def AvxOperation.toStr {w} (op : AvxOperation w) (addr_w : Width := .W64) : Stri
   | .sha256rnds2 dst src => s!"sha256rnds2 {dst.toStr addr_w}, {src.toStr addr_w}, xmm0"
   | .sha256msg1 dst src => s!"sha256msg1 {dst.toStr addr_w}, {src.toStr addr_w}"
   | .sha256msg2 dst src => s!"sha256msg2 {dst.toStr addr_w}, {src.toStr addr_w}"
+  | .cmpps dst src imm => s!"cmpps {dst}, {src.toStr addr_w}, {imm}"
+  | .cmppd dst src imm => s!"cmppd {dst}, {src.toStr addr_w}, {imm}"
+  | .cmpss dst src imm => s!"cmpss {dst}, {src.toStrScalar .W32 addr_w}, {imm}"
+  | .cmpsd dst src imm => s!"cmpsd {dst}, {src.toStrScalar .W64 addr_w}, {imm}"
+  | .vcmpps dst src1 src2 imm => s!"vcmpps {dst}, {src1}, {src2.toStr addr_w}, {imm}"
+  | .vcmppd dst src1 src2 imm => s!"vcmppd {dst}, {src1}, {src2.toStr addr_w}, {imm}"
+  | .vcmpss dst src1 src2 imm => s!"vcmpss {dst}, {src1}, {src2.toStrScalar .W32 addr_w}, {imm}"
+  | .vcmpsd dst src1 src2 imm => s!"vcmpsd {dst}, {src1}, {src2.toStrScalar .W64 addr_w}, {imm}"
+  | .dpps dst src imm => s!"dpps {dst}, {src.toStr addr_w}, {imm}"
+  | .dppd dst src imm => s!"dppd {dst}, {src.toStr addr_w}, {imm}"
+  | .vdpps dst src1 src2 imm => s!"vdpps {dst}, {src1}, {src2.toStr addr_w}, {imm}"
+  | .vdppd dst src1 src2 imm => s!"vdppd {dst}, {src1}, {src2.toStr addr_w}, {imm}"
   | .vmovdqu32 dst src => s!"vmovdqu32 {dst.toStr addr_w}, {src.toStr addr_w}"
   | .vmovdqa32 dst src => s!"vmovdqa32 {dst.toStr addr_w}, {src.toStr addr_w}"
   | .vpaddd dst a b => s!"vpaddd {dst.toStr addr_w}, {a.toStr addr_w}, {b.toStr addr_w}"
