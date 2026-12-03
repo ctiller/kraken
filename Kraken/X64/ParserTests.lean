@@ -879,39 +879,184 @@ run_meta do
     ⸨prog|
 movsb
 movsq
+movsd
 rep movsb
 rep movsl
+rep movsd
 stosw
 rep stosb
 rep stosq
+lodsb
+lodsw
+lodsl
+lodsq
+rep lodsb
+rep lodsq
+cmpsb
+cmpsw
+cmpsl
+cmpsq
+cmpsd
+rep cmpsb
+repe cmpsb
+repz cmpsw
+repne cmpsl
+repnz cmpsq
+scasb
+scasw
+scasl
+scasq
+rep scasb
+repe scasb
+repz scasw
+repne scasl
+repnz scasq
 ⸩,
     ⸨prog|
 addr32 movsb
 addr32 rep movsq
 addr32 stosl
 addr32 rep stosw
+addr32 lodsb
+addr32 rep lodsl
+addr32 cmpsb
+addr32 repe cmpsl
+addr32 repne cmpsq
+addr32 scasw
+addr32 repe scasb
+addr32 repne scasq
 ⸩
   ].allM agreesWithCombinatorParser
 
 #guard ⸨instr| addr32 rep movsb ⸩ = Instr.regular .W32 .W8 (.movs true)
+#guard ⸨instr| movsd ⸩ = Instr.regular .W64 .W32 (.movs false)
 #guard ⸨instr| stosq ⸩ = Instr.regular .W64 .W64 (.stos false)
+#guard ⸨instr| rep lodsl ⸩ = Instr.regular .W64 .W32 (.lods true)
+#guard ⸨instr| addr32 lodsb ⸩ = Instr.regular .W32 .W8 (.lods false)
+#guard ⸨instr| cmpsd ⸩ = Instr.regular .W64 .W32 (.cmps .none)
+#guard ⸨instr| rep cmpsb ⸩ = Instr.regular .W64 .W8 (.cmps .repe)
+#guard ⸨instr| repz scasw ⸩ = Instr.regular .W64 .W16 (.scas .repe)
+#guard ⸨instr| addr32 repnz scasq ⸩ = Instr.regular .W32 .W64 (.scas .repne)
 
 /--
 info: ⸨prog|
   rep movsb
   movsq
+  movsl
   addr32 rep stosl
-  addr32 stosw⸩ : List _root_.Directive
+  addr32 stosw
+  rep lodsb
+  addr32 lodsq
+  cmpsl
+  repe cmpsb
+  repe cmpsw
+  repne cmpsl
+  addr32 repe scasb
+  addr32 repne scasq⸩ : List _root_.Directive
 -/
 #guard_msgs in
 #check ⸨prog|
   rep movsb
   movsq
+  movsd
   addr32 rep stosl
   addr32 stosw
+  rep lodsb
+  addr32 lodsq
+  cmpsd
+  rep cmpsb
+  repz cmpsw
+  repnz cmpsl
+  addr32 repz scasb
+  addr32 repnz scasq
 ⸩
 
 end string_instructions
+
+section loop_and_xlat
+
+run_meta do
+  assert! ← [
+    ⸨prog|
+loop foo
+loope foo
+loopz foo
+loopne foo
+loopnz foo
+addr32 loop foo
+addr32 loope foo
+addr32 loopne foo
+xlatb
+xlat
+xlat (%rbx)
+xlatb (%rbx)
+xlat (%ebx)
+xlatb (%ebx)
+addr32 xlatb
+addr32 xlat
+⸩
+  ].allM agreesWithCombinatorParser
+
+#guard ⸨instr| loop foo ⸩ = Instr.regular .W64 .W64 (.loop "foo")
+#guard ⸨instr| loopz foo ⸩ = Instr.regular .W64 .W64 (.loope "foo")
+#guard ⸨instr| loopnz foo ⸩ = Instr.regular .W64 .W64 (.loopne "foo")
+#guard ⸨instr| addr32 loop foo ⸩ = Instr.regular .W32 .W64 (.loop "foo")
+#guard ⸨instr| addr32 loope foo ⸩ = Instr.regular .W32 .W64 (.loope "foo")
+#guard ⸨instr| addr32 loopne foo ⸩ = Instr.regular .W32 .W64 (.loopne "foo")
+#guard ⸨instr| xlatb ⸩ = Instr.regular .W64 .W8 .xlat
+#guard ⸨instr| xlat ⸩ = Instr.regular .W64 .W8 .xlat
+#guard ⸨instr| xlat (%rbx) ⸩ = Instr.regular .W64 .W8 .xlat
+#guard ⸨instr| xlatb (%ebx) ⸩ = Instr.regular .W32 .W8 .xlat
+#guard ⸨instr| addr32 xlatb ⸩ = Instr.regular .W32 .W8 .xlat
+
+/--
+info: ⸨prog|
+  loop:
+  loop loop
+  loope loop
+  loopne loop
+  addr32 loop loop
+  addr32 loope loop
+  addr32 loopne loop
+  xlatb
+  xlatb
+  xlatb (%ebx)
+  xlatb (%ebx)⸩ : List _root_.Directive
+-/
+#guard_msgs in
+#check ⸨prog|
+  loop:
+  loop loop
+  loopz loop
+  loopnz loop
+  addr32 loop loop
+  addr32 loopz loop
+  addr32 loopnz loop
+  xlat
+  xlat (%rbx)
+  xlat (%ebx)
+  addr32 xlatb
+⸩
+
+variable (lbl : _root_.Label) in
+/--
+info: ⸨prog|
+  loop ❰lbl❱
+  loope ❰lbl❱
+  addr32 loopne ❰lbl❱⸩ : List _root_.Directive
+-/
+#guard_msgs in
+#check ⸨prog|
+  loop ❰lbl❱
+  loopz ❰lbl❱
+  addr32 loopnz ❰lbl❱
+⸩
+
+/-- error: xlat memory operand must be (%rbx) or (%ebx) -/
+#guard_msgs in
+#check ⸨prog| xlatb (%rax) ⸩
+
+end loop_and_xlat
 
 section sse_and_vex
 

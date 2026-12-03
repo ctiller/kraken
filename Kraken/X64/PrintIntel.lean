@@ -137,6 +137,13 @@ def stringSuffix : Width → String | .W8 => "b" | .W16 => "w" | .W32 => "d" | .
 def stringPrefix (addr_w : Width) (rep : Bool) : String :=
   (if addr_w == .W32 then "addr32 " else "") ++ (if rep then "rep " else "")
 
+/-- The prefixes of a comparing/scanning string instruction (`addr32`, then `repe`/`repne`). -/
+def stringCondPrefix (addr_w : Width) (rep : RepCond) : String :=
+  (if addr_w == .W32 then "addr32 " else "") ++ match rep with
+    | .none => ""
+    | .repe => "repe "
+    | .repne => "repne "
+
 def Operation.toStr {w} (op : Operation w) (addr_w : Width := .W64) : String := match op with
   | .mov dst src => s!"mov {dst.toStr addr_w}, {src.toStr addr_w}"
   | @Operation.movsx _ w' dst src =>
@@ -148,6 +155,10 @@ def Operation.toStr {w} (op : Operation w) (addr_w : Width := .W64) : String := 
   | .pop dst => s!"pop {dst.toStr addr_w}"
   | .movs rep => s!"{stringPrefix addr_w rep}movs{stringSuffix w}"
   | .stos rep => s!"{stringPrefix addr_w rep}stos{stringSuffix w}"
+  | .lods rep => s!"{stringPrefix addr_w rep}lods{stringSuffix w}"
+  | .cmps rep => s!"{stringCondPrefix addr_w rep}cmps{stringSuffix w}"
+  | .scas rep => s!"{stringCondPrefix addr_w rep}scas{stringSuffix w}"
+  | .xlat => if addr_w == .W32 then "xlat BYTE PTR [ebx]" else "xlat BYTE PTR [rbx]"
   | .setcc cc dst => s!"set{cc} {dst.toStr addr_w}"
   | .cmovcc cc dst src => s!"cmov{cc} {dst}, {src.toStr addr_w}"
   | .lea dst src => s!"lea {dst}, {src.toStr addr_w}"
@@ -184,6 +195,9 @@ def Operation.toStr {w} (op : Operation w) (addr_w : Width := .W64) : String := 
   | .cld => "cld"
   | .std => "std"
   | .jcc cc l => s!"j{cc} {l}"
+  | .loop l => s!"{if addr_w == .W32 then "addr32 " else ""}loop {l}"
+  | .loope l => s!"{if addr_w == .W32 then "addr32 " else ""}loope {l}"
+  | .loopne l => s!"{if addr_w == .W32 then "addr32 " else ""}loopne {l}"
   | .jmp tgt => s!"jmp {tgt.toStr addr_w}"
   | .call tgt => s!"call {tgt.toStr addr_w}"
   | .ret => "ret"

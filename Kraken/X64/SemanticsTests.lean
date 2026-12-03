@@ -79,3 +79,37 @@ private def busy : MachineData :=
     Operation.interp (w := .W64) (.jcc .z "missing_target") ⟨0, 2⟩ { s with status := { s.status with zf := true } } (fun st => .done ⟨st, 2⟩) (fun a st => .done ⟨st, a⟩)) with
   | .resolve_label l _ => l == "missing_target"
   | _ => false
+
+/-! `loop`/`loope`/`loopne` label resolution and `addr32` counter decrement. -/
+#guard match (letI : AddressSize := ⟨.W32⟩
+    Operation.interp (w := .W64) (.loop "loop_tgt") ⟨0, 3⟩
+      { s with regs := { rcx := 0x1234567800000002 } }
+      (fun st => .done ⟨st, 3⟩) (fun a st => .done ⟨st, a⟩)) with
+  | .resolve_label l k => l == "loop_tgt" &&
+      match k 0x42 with | .done st => st.data.regs.rcx == 1 && st.pc == 0x42 | _ => false
+  | _ => false
+
+/-! `addr32 xlat` wraps the 32-bit address before zero-extending to 64 bits. -/
+#guard match (letI : AddressSize := ⟨.W32⟩
+    let mem : Mem 64 := ([0x77] : List UInt8).At 0x000000000000000f
+    let st : MachineData := { dmem := mem, regs := { rax := 0x123456789abcde10, rbx := 0xdeadbeefffffffff } }
+    Operation.interp (w := .W8) .xlat ⟨0, 2⟩ st (fun st => .done ⟨st, 2⟩) (fun _ _ => .unimplemented "jump")) with
+  | .require_read_access p ok =>
+      p.lower.val == 0x0f && p.upper.val == 0x10 &&
+      match ok () with
+      | .done st => st.data.regs.rax == 0x123456789abcde77 && st.data.regs.rbx == 0xdeadbeefffffffff
+      | _ => false
+  | _ => false
+
+/-! `addr32 rep` string instructions with zero count leave upper halves independently undefined. -/
+#guard match (letI : AddressSize := ⟨.W32⟩
+    let st : MachineData := { s with regs := { rax := 0x5555555566666666, rcx := 0x1111111100000000, rsi := 0x2222222200000000 } }
+    Operation.interp (w := .W32) (.lods true) ⟨0, 3⟩ st (fun st => .done ⟨st, 3⟩) (fun _ _ => .unimplemented "jump")) with
+  | @Effects.undefined _ t1 k1 =>
+    match k1 (t1.from_hash (-1)) with
+    | @Effects.undefined _ t2 k2 =>
+      match k2 (t2.from_hash 0) with
+      | .done st => st.data.regs.rcx == 0 && st.data.regs.rsi == 0x2222222200000000 && st.data.regs.rax == 0x5555555566666666
+      | _ => false
+    | _ => false
+  | _ => false

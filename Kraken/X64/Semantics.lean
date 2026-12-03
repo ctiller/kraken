@@ -613,7 +613,12 @@ end BitVec
     zf := result == BitVec.zero _
     sf := result.msb, cf := f.cf, af := f.af, of := f.of }
 
-
+@[kstep] def StatusFlags.sub {w} (a b : BitVec w) : StatusFlags :=
+  let v := a - b
+  .from_result v {
+    cf := v.unsigned != a.unsigned - b.unsigned
+    af := (v.take 4).unsigned != (a.take 4).unsigned - (b.take 4).unsigned
+    of := v.signed != a.signed - b.signed }
 
 /-- A string instruction's pointer register, read at the address size. -/
 def MachineData.stringPtr [address_size : AddressSize] (s : MachineData) (r : Reg64) : BitVec 64 :=
@@ -625,23 +630,35 @@ def MachineData.stepString [address_size : AddressSize] (s : MachineData) (r : R
   let r := Reg.low r address_size.address_size
   { s with regs := s.regs.set r (s.regs.get r + .ofInt _ n) }
 
-/-- A `rep` prefix: `count` iterations of `step`, each followed by stepping the count register down. -/
-def MachineData.repeatString [AddressSize] (step : MachineData → (MachineData → Effects) → Effects) :
+/-- A `rep`/`repe`/`repne` loop: up to `count` iterations of `step`, stepping the count register
+down after each iteration and stopping early if `cont` returns `false`. -/
+def MachineData.repeatString [AddressSize] (step : MachineData → (MachineData → Effects) → Effects)
+    (cont : MachineData → Bool := fun _ => true) :
     (count : Nat) → MachineData → (MachineData → Effects) → Effects
   | 0, s, next => next s
-  | count + 1, s, next => step s (fun s => repeatString step count (s.stepString .rcx (-1)) next)
+  | count + 1, s, next =>
+    step s fun s =>
+      let s := s.stepString .rcx (-1)
+      if cont s then repeatString step cont count s next else next s
 
-/-- A `rep` prefix on a string instruction that uses the registers `rs` besides the count.
-At a 32-bit address size and a zero count, some processors still write the count and pointers
-back as 32-bit registers, clearing their upper halves, and others leave them alone. -/
+/-- Independently clear or preserve each register's upper half at the address size. -/
+def MachineData.clearUpperUndef [AddressSize] :
+    List Reg64 → MachineData → (MachineData → Effects) → Effects
+  | [], s, next => next s
+  | r :: rs, s, next =>
+    undefined fun clear : Bool =>
+      clearUpperUndef rs (if clear then s.stepString r 0 else s) next
+
+/-- A `rep`/`repe`/`repne` prefix on a string instruction that uses the registers `rs` besides the
+count. At a 32-bit address size and a zero count, processors differ on whether they clear the
+upper halves of the count and pointer registers. -/
 def MachineData.repString [address_size : AddressSize]
     (step : MachineData → (MachineData → Effects) → Effects) (rs : List Reg64) (s : MachineData)
-    (next : MachineData → Effects) : Effects :=
+    (next : MachineData → Effects) (cont : MachineData → Bool := fun _ => true) : Effects :=
   let count := (s.regs.get (.low .rcx address_size.address_size)).toNat
   if count == 0 && address_size.address_size == .W32 then
-    undefined fun clear : Bool =>
-      next (if clear then (Reg64.rcx :: rs).foldl (fun s r => s.stepString r 0) s else s)
-  else repeatString step count s next
+    clearUpperUndef (Reg64.rcx :: rs) s next
+  else repeatString step cont count s next
 
 set_option maxHeartbeats 1000000
 @[kstep] def Operation.interp [address_size : AddressSize]
@@ -676,6 +693,40 @@ set_option maxHeartbeats 1000000
       next (s.stepString .rdi delta))
     if rep then MachineData.repString step [.rdi] s next
     else step s next
+  | .lods rep =>
+    let delta : Int := if s.df then -w.bytes else w.bytes
+    let step s next :=
+      s.load (s.stringPtr .rsi) w (fun v s =>
+      next ((s.setReg (.low .rax w) v).stepString .rsi delta))
+    if rep then MachineData.repString step [.rsi] s next
+    else step s next
+  | .cmps rep =>
+    let delta : Int := if s.df then -w.bytes else w.bytes
+    let step s next :=
+      s.load (s.stringPtr .rsi) w (fun a s =>
+      s.load (s.stringPtr .rdi) w (fun b s =>
+      let s := { s with status := .sub a b }
+      next ((s.stepString .rsi delta).stepString .rdi delta)))
+    match rep with
+    | .none => step s next
+    | .repe => MachineData.repString step [.rsi, .rdi] s next (·.status.zf)
+    | .repne => MachineData.repString step [.rsi, .rdi] s next (!·.status.zf)
+  | .scas rep =>
+    let delta : Int := if s.df then -w.bytes else w.bytes
+    let step s next :=
+      s.load (s.stringPtr .rdi) w (fun b s =>
+      let a := s.regs.get (.low .rax w)
+      let s := { s with status := .sub a b }
+      next (s.stepString .rdi delta))
+    match rep with
+    | .none => step s next
+    | .repe => MachineData.repString step [.rdi] s next (·.status.zf)
+    | .repne => MachineData.repString step [.rdi] s next (!·.status.zf)
+  | .xlat =>
+    let addr : BitVec 64 :=
+      (s.regs.get (.low .rbx address_size.address_size) +
+        (s.regs.get (.low .rax .W8)).zeroExtend _).zeroExtend 64
+    s.load addr .W8 (fun val s => next (s.setReg (.low .rax .W8) val))
   | .setcc cc dst =>
     s.set dst (cc.interp s.status) p next
   | .cmovcc cc dst src =>
@@ -931,6 +982,18 @@ set_option maxHeartbeats 1000000
     if cc.interp s.status
     then .resolve_label l (jmp · s)
     else next s
+  | .loop l =>
+    let cnt := s.regs.get (.low .rcx address_size.address_size) - 1
+    let s := s.setReg (.low .rcx address_size.address_size) cnt
+    if cnt != 0 then .resolve_label l (jmp · s) else next s
+  | .loope l =>
+    let cnt := s.regs.get (.low .rcx address_size.address_size) - 1
+    let s := s.setReg (.low .rcx address_size.address_size) cnt
+    if cnt != 0 && s.status.zf then .resolve_label l (jmp · s) else next s
+  | .loopne l =>
+    let cnt := s.regs.get (.low .rcx address_size.address_size) - 1
+    let s := s.setReg (.low .rcx address_size.address_size) cnt
+    if cnt != 0 && !s.status.zf then .resolve_label l (jmp · s) else next s
   | .jmp tgt =>
     tgt.interp s p (fun a s =>
     jmp (.ofBitVec a) s)

@@ -825,6 +825,21 @@ def elabInstr (stx : TSyntax `x64_instr) : TermElabM Expr := withRef stx do
   | `(x64_instr| rep $op:x64_string_op) => elabStringInstr op true .W64
   | `(x64_instr| addr32 $op:x64_string_op) => elabStringInstr op false .W32
   | `(x64_instr| addr32 rep $op:x64_string_op) => elabStringInstr op true .W32
+  | `(x64_instr| $op:x64_string_cmp_op) => elabStringCmpInstr op .none .W64
+  | `(x64_instr| $rep:x64_rep_cond $op:x64_string_cmp_op) => do
+    elabStringCmpInstr op (← evalRepCond rep) .W64
+  | `(x64_instr| addr32 $op:x64_string_cmp_op) => elabStringCmpInstr op .none .W32
+  | `(x64_instr| addr32 $rep:x64_rep_cond $op:x64_string_cmp_op) => do
+    elabStringCmpInstr op (← evalRepCond rep) .W32
+  | `(x64_instr| $_:x64_xlat_op) =>
+    pure (toExpr (Instr.regular .W64 .W8 .xlat))
+  | `(x64_instr| addr32 $_:x64_xlat_op) =>
+    pure (toExpr (Instr.regular .W32 .W8 .xlat))
+  | `(x64_instr| $_:x64_xlat_op ($r:x64_reg)) => do
+    match ← evalReg r with
+    | ⟨.W64, .low .rbx .W64⟩ => pure (toExpr (Instr.regular .W64 .W8 .xlat))
+    | ⟨.W32, .low .rbx .W32⟩ => pure (toExpr (Instr.regular .W32 .W8 .xlat))
+    | _ => throwErrorAt r "xlat memory operand must be (%rbx) or (%ebx)"
   | `(x64_instr| ret) | `(x64_instr| retq) =>
     mkClosedInstr .ret
   | `(x64_instr| cld) =>
@@ -850,16 +865,50 @@ def elabInstr (stx : TSyntax `x64_instr) : TermElabM Expr := withRef stx do
       let cc ← evalCondCodeSuffix op
       let target ← elabIdent lbl
       mkAppWidth mk #[toExpr cc, target]
+  | `(x64_instr| $op:x64_loop_op $lbl:x64_ident) => elabLoopInstr op lbl .W64
+  | `(x64_instr| addr32 $op:x64_loop_op $lbl:x64_ident) => elabLoopInstr op lbl .W32
   | _ => throwError "invalid instruction syntax"
 where
-  /-- A string move or store at the address width `aw`, its width named by its suffix. -/
+  /-- A string move, store, or load at the address width `aw`, its width named by its suffix. -/
   elabStringInstr (op : TSyntax `x64_string_op) (rep : Bool) (aw : Width) : TermElabM Expr := do
-    let (stem, some w) ← splitWidthSuffixed op | throwErrorAt op "missing width suffix"
-    let mk ← match stem with
-      | "movs" => pure (mkConst ``Operation.movs)
-      | "stos" => pure (mkConst ``Operation.stos)
-      | _ => throwErrorAt op "invalid string instruction mnemonic '{stem}'"
+    let (mk, w) ← match op with
+      | `(x64_string_op| movsd) => pure (mkConst ``Operation.movs, Width.W32)
+      | _ =>
+        let (stem, some w) ← splitWidthSuffixed op | throwErrorAt op "missing width suffix"
+        let mk ← match stem with
+          | "movs" => pure (mkConst ``Operation.movs)
+          | "stos" => pure (mkConst ``Operation.stos)
+          | "lods" => pure (mkConst ``Operation.lods)
+          | _ => throwErrorAt op "invalid string instruction mnemonic '{stem}'"
+        pure (mk, w)
     pure (mkApp3 (mkConst ``Instr.regular) (toExpr aw) (toExpr w) (mkApp2 mk (toExpr w) (toExpr rep)))
+  /-- Evaluate a conditional repeat prefix (`rep`/`repe`/`repz` vs `repne`/`repnz`). -/
+  evalRepCond (stx : TSyntax `x64_rep_cond) : TermElabM RepCond := withRef stx do
+    match stx with
+    | `(x64_rep_cond| rep) | `(x64_rep_cond| repe) | `(x64_rep_cond| repz) => pure .repe
+    | `(x64_rep_cond| repne) | `(x64_rep_cond| repnz) => pure .repne
+    | _ => throwError "invalid repeat prefix"
+  /-- A comparing or scanning string instruction at the address width `aw`. -/
+  elabStringCmpInstr (op : TSyntax `x64_string_cmp_op) (rep : RepCond) (aw : Width) : TermElabM Expr := do
+    let (mk, w) ← match op with
+      | `(x64_string_cmp_op| cmpsd) => pure (mkConst ``Operation.cmps, Width.W32)
+      | _ =>
+        let (stem, some w) ← splitWidthSuffixed op | throwErrorAt op "missing width suffix"
+        let mk ← match stem with
+          | "cmps" => pure (mkConst ``Operation.cmps)
+          | "scas" => pure (mkConst ``Operation.scas)
+          | _ => throwErrorAt op "invalid string instruction mnemonic '{stem}'"
+        pure (mk, w)
+    pure (mkApp3 (mkConst ``Instr.regular) (toExpr aw) (toExpr w) (mkApp2 mk (toExpr w) (toExpr rep)))
+  /-- A counted loop branch (`loop`, `loope`/`loopz`, `loopne`/`loopnz`) at address width `aw`. -/
+  elabLoopInstr (op : TSyntax `x64_loop_op) (lbl : TSyntax `x64_ident) (aw : Width) : TermElabM Expr := do
+    let mk ← match op with
+      | `(x64_loop_op| loop) => pure (mkConst ``Operation.loop)
+      | `(x64_loop_op| loope) | `(x64_loop_op| loopz) => pure (mkConst ``Operation.loope)
+      | `(x64_loop_op| loopne) | `(x64_loop_op| loopnz) => pure (mkConst ``Operation.loopne)
+      | _ => throwErrorAt op "invalid loop mnemonic"
+    let target ← elabIdent lbl
+    pure (mkApp3 (mkConst ``Instr.regular) (toExpr aw) (toExpr Width.W64) (mkApp2 mk (toExpr Width.W64) target))
   /-- A 64-bit instruction without operands to infer widths from. -/
   mkClosedInstr (op : Operation .W64) : TermElabM Expr :=
     pure (toExpr (Instr.regular .W64 .W64 op))

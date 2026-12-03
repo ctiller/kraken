@@ -186,6 +186,9 @@ inductive ShiftCountExpr | cl | imm8 (v : ConstExpr)
 inductive RelRegOrMem | rel (_ : ConstExpr) | reg (r : Reg .W64) | mem (_ : AddrExpr)
   deriving Repr, BEq, DecidableEq, Hashable, Lean.ToExpr
 
+inductive RepCond | none | repe | repne
+  deriving Repr, BEq, DecidableEq, Hashable, Lean.ToExpr
+
 inductive Operation (w : Width)
   -- Data movement
   | mov (_ : Dst w) (src : Operand w)
@@ -195,9 +198,13 @@ inductive Operation (w : Width)
   | pop  (_ : Dst w)
   | setcc (_ : CondCode) (_ : Dst w) -- {_ : w = .W8}
   | cmovcc (_ : CondCode) (_ : Reg w) (src : RegOrMem w)
-  -- String moves and stores, once or with a `rep` prefix
+  -- String instructions, once or with a `rep`/`repe`/`repne` prefix
   | movs (rep : Bool)
   | stos (rep : Bool)
+  | lods (rep : Bool)
+  | cmps (rep : RepCond)
+  | scas (rep : RepCond)
+  | xlat -- {_ : w = .W8}
   -- Arithmetic
   | lea (_ : Reg w) (src : AddrExpr) -- {_ : 16 <= w.bits}
   | add  (_ : Dst w) (src : Operand w)
@@ -237,6 +244,9 @@ inductive Operation (w : Width)
   | std
   -- Control flow
   | jcc (cc : CondCode) (target : Label)
+  | loop (target : Label)
+  | loope (target : Label)
+  | loopne (target : Label)
   | jmp (target : RelRegOrMem)
   | call (target : RelRegOrMem)
   | ret

@@ -598,7 +598,7 @@ private def delabExtMov (isSigned : Bool) (aw : Width) (wDst? : Option Width) (w
     let src ← withNaryArg 3 (delabRegOrMemOperand aw)
     `(x64_instr| $op:x64_ext_mov_op $src:x64_operand, $dst:x64_reg)
 
-/-- A string move or store, with its `addr32` and `rep` prefixes. -/
+/-- A string move, store, or load, with its `addr32` and `rep` prefixes. -/
 private def delabStringOp (stem : String) (aw : Width) (w? : Option Width) (repExpr : Expr) :
     X64DelabM (TSyntax `x64_instr) := do
   let some w := w? | failure
@@ -615,6 +615,48 @@ private def delabStringOp (stem : String) (aw : Width) (w? : Option Width) (repE
     modify ({ · with hasAddrReg := true })
     if rep then `(x64_instr| addr32 rep $op:x64_string_op) else `(x64_instr| addr32 $op:x64_string_op)
   | _, _ => failure
+
+/-- A comparing/scanning string instruction, with its `addr32` and `repe`/`repne` prefixes. -/
+private def delabStringCmpOp (stem : String) (aw : Width) (w? : Option Width) (repExpr : Expr) :
+    X64DelabM (TSyntax `x64_instr) := do
+  let some w := w? | failure
+  let op := mkSuffixed `x64_string_cmp_op stem (widthSuffix (some w))
+  let rep ← match_expr repExpr with
+    | RepCond.none  => pure RepCond.none
+    | RepCond.repe  => pure RepCond.repe
+    | RepCond.repne => pure RepCond.repne
+    | _ => failure
+  match aw, rep with
+  | .W64, .none => `(x64_instr| $op:x64_string_cmp_op)
+  | .W64, .repe =>
+    let pfx ← `(x64_rep_cond| repe)
+    `(x64_instr| $pfx:x64_rep_cond $op:x64_string_cmp_op)
+  | .W64, .repne =>
+    let pfx ← `(x64_rep_cond| repne)
+    `(x64_instr| $pfx:x64_rep_cond $op:x64_string_cmp_op)
+  | .W32, rep =>
+    modify ({ · with hasAddrReg := true })
+    match rep with
+    | .none => `(x64_instr| addr32 $op:x64_string_cmp_op)
+    | .repe =>
+      let pfx ← `(x64_rep_cond| repe)
+      `(x64_instr| addr32 $pfx:x64_rep_cond $op:x64_string_cmp_op)
+    | .repne =>
+      let pfx ← `(x64_rep_cond| repne)
+      `(x64_instr| addr32 $pfx:x64_rep_cond $op:x64_string_cmp_op)
+  | _, _ => failure
+
+/-- A counted loop branch (`loop`, `loope`, `loopne`), with optional `addr32` prefix. -/
+private def delabLoopOp (op : TSyntax `x64_loop_op) (aw : Width) (w? : Option Width) :
+    X64DelabM (TSyntax `x64_instr) := do
+  unless w? == some .W64 do failure
+  let lbl ← withNaryArg 1 delabIdent
+  match aw with
+  | .W64 => `(x64_instr| $op:x64_loop_op $lbl:x64_ident)
+  | .W32 =>
+    modify ({ · with hasAddrReg := true })
+    `(x64_instr| addr32 $op:x64_loop_op $lbl:x64_ident)
+  | _ => failure
 
 /-- Delaborate an `Operation w` inside `Instr.regular aw w op` into an `x64_instr`. -/
 private def delabOperation (aw : Width) (w? : Option Width) : X64DelabM (TSyntax `x64_instr) := do
@@ -727,9 +769,23 @@ private def delabOperation (aw : Width) (w? : Option Width) : X64DelabM (TSyntax
     let dst ← withNaryArg 1 (delabRegOrMemOperand aw)
     ensureWidthDetermined w? #[dst]
     `(x64_instr| $op:x64_pop_op $dst:x64_operand)
-  -- Flag control, control flow & nop/align
+  -- String, table lookup, flag control, control flow & nop/align
   | Operation.movs _ repExpr => delabStringOp "movs" aw w? repExpr
   | Operation.stos _ repExpr => delabStringOp "stos" aw w? repExpr
+  | Operation.lods _ repExpr => delabStringOp "lods" aw w? repExpr
+  | Operation.cmps _ repExpr => delabStringCmpOp "cmps" aw w? repExpr
+  | Operation.scas _ repExpr => delabStringCmpOp "scas" aw w? repExpr
+  | Operation.xlat _ =>
+    unless w? == some .W8 do failure
+    let op ← `(x64_xlat_op| xlatb)
+    match aw with
+    | .W64 => `(x64_instr| $op:x64_xlat_op)
+    | .W32 =>
+      modify ({ · with hasAddrReg := true })
+      let rn := mkSuffixed `x64_reg_name "e" "bx"
+      let ebx ← `(x64_reg| %$rn:x64_reg_name)
+      `(x64_instr| $op:x64_xlat_op ($ebx:x64_reg))
+    | _ => failure
   | Operation.cld _ =>
     unless w? == some .W64 do failure
     `(x64_instr| cld)
@@ -754,6 +810,9 @@ private def delabOperation (aw : Width) (w? : Option Width) : X64DelabM (TSyntax
     let op := mkSuffixed `x64_jcc_op "j" ccSfx
     let lbl ← withNaryArg 2 delabIdent
     `(x64_instr| $op:x64_jcc_op $lbl:x64_ident)
+  | Operation.loop _ _ => delabLoopOp (← `(x64_loop_op| loop)) aw w?
+  | Operation.loope _ _ => delabLoopOp (← `(x64_loop_op| loope)) aw w?
+  | Operation.loopne _ _ => delabLoopOp (← `(x64_loop_op| loopne)) aw w?
   | Operation.nop _ lenExpr =>
     unless w? == some .W64 do failure
     let some len := evalNat? lenExpr | failure

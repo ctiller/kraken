@@ -404,17 +404,51 @@ declare_affixes string_widths
   | /-- 32-bit (doubleword) elements. -/ "l"
   | /-- 64-bit (quadword) elements. -/   "q"
 
-/-- String instruction (`movs*`, `stos*`) mnemonics, whose operands are implicit. -/
+/-- String instruction (`movs*`, `stos*`, `lods*`) mnemonics, whose operands are implicit. -/
 declare_syntax_cat x64_string_op (behavior := both)
 /-- Move one element from `(%rsi)` to `(%rdi)`, stepping both pointers. -/
 syntax_affixed (suffixes := string_widths) "movs" : x64_string_op
+/-- Move one 32-bit doubleword from `(%rsi)` to `(%rdi)` (alias of `movsl`). -/
+syntax &"movsd" : x64_string_op
 /-- Store the accumulator to `(%rdi)`, stepping the pointer. -/
 syntax_affixed (suffixes := string_widths) "stos" : x64_string_op
+/-- Load one element from `(%rsi)` into the accumulator, stepping the pointer. -/
+syntax_affixed (suffixes := string_widths) "lods" : x64_string_op
+
+/-- Comparing/scanning string instruction (`cmps*`, `scas*`) mnemonics, which accept `repe`/`repne`. -/
+declare_syntax_cat x64_string_cmp_op (behavior := both)
+/-- Compare `(%rsi)` with `(%rdi)`, setting flags and stepping both pointers. -/
+syntax_affixed (suffixes := string_widths) "cmps" : x64_string_cmp_op
+/-- Compare 32-bit doublewords at `(%rsi)` and `(%rdi)` (alias of `cmpsl`). -/
+syntax &"cmpsd" : x64_string_cmp_op
+/-- Scan `(%rdi)` against the accumulator, setting flags and stepping the pointer. -/
+syntax_affixed (suffixes := string_widths) "scas" : x64_string_cmp_op
+
+/-- Repeat prefix for comparing/scanning string instructions (`rep`/`repe`/`repz`, `repne`/`repnz`). -/
+declare_syntax_cat x64_rep_cond (behavior := both)
+syntax &"rep"   : x64_rep_cond
+syntax &"repe"  : x64_rep_cond
+syntax &"repz"  : x64_rep_cond
+syntax &"repne" : x64_rep_cond
+syntax &"repnz" : x64_rep_cond
+
+/-- Byte table lookup (`xlat`, `xlatb`) mnemonics. -/
+declare_syntax_cat x64_xlat_op (behavior := both)
+syntax &"xlat"  : x64_xlat_op
+syntax &"xlatb" : x64_xlat_op
 
 /-- Conditional jump (`j<cc>`) mnemonics taking a target label. -/
 declare_syntax_cat x64_jcc_op (behavior := both)
 /-- Conditional relative jump to label if condition holds. -/
 syntax_affixed (suffixes := cc) "j" : x64_jcc_op
+
+/-- Counted loop branch (`loop`, `loope`/`loopz`, `loopne`/`loopnz`) mnemonics taking a target label. -/
+declare_syntax_cat x64_loop_op (behavior := both)
+syntax &"loop"   : x64_loop_op
+syntax &"loope"  : x64_loop_op
+syntax &"loopz"  : x64_loop_op
+syntax &"loopne" : x64_loop_op
+syntax &"loopnz" : x64_loop_op
 
 -- ============================================================================
 -- Instruction, Directive & Program Syntax
@@ -457,6 +491,13 @@ syntax withPosition(&"rep" ppSpace lineEq x64_string_op) : x64_instr
 /-- 32-bit addressing, which the implicit operands of a string instruction cannot show. -/
 syntax withPosition(&"addr32" ppSpace lineEq x64_string_op) : x64_instr
 syntax withPosition(&"addr32" ppSpace lineEq &"rep" ppSpace lineEq x64_string_op) : x64_instr
+syntax x64_string_cmp_op : x64_instr
+syntax withPosition(x64_rep_cond ppSpace lineEq x64_string_cmp_op) : x64_instr
+syntax withPosition(&"addr32" ppSpace lineEq x64_string_cmp_op) : x64_instr
+syntax withPosition(&"addr32" ppSpace lineEq x64_rep_cond ppSpace lineEq x64_string_cmp_op) : x64_instr
+syntax x64_xlat_op : x64_instr
+syntax withPosition(&"addr32" ppSpace lineEq x64_xlat_op) : x64_instr
+syntax withPosition(x64_xlat_op ppSpace lineEq "(" x64_reg ")") : x64_instr
 syntax &"ret"  : x64_instr
 syntax &"retq" : x64_instr
 syntax &"cld"  : x64_instr
@@ -468,6 +509,8 @@ syntax withPosition(&"jmpq"  ppSpace lineEq x64_operand) : x64_instr
 syntax &"nop" : x64_instr
 syntax withPosition(&"nop" ppSpace lineEq num) : x64_instr
 syntax withPosition(x64_jcc_op ppSpace lineEq x64_ident) : x64_instr
+syntax withPosition(x64_loop_op ppSpace lineEq x64_ident) : x64_instr
+syntax withPosition(&"addr32" ppSpace lineEq x64_loop_op ppSpace lineEq x64_ident) : x64_instr
 
 /-- X64 directive (label declaration, instruction, data word, or Lean term antiquotation). -/
 declare_syntax_cat x64_directive (behavior := both)

@@ -41,7 +41,13 @@ def corpus : List String := [
   "setp %al", "setnp %al", "setge %al", "setg %al",
   "cmovz %rax, %rbx", "cmovl (%rsp), %ecx", "cmovge %rax, %rbx", "cmovg (%rsp), %ecx",
   "movsb", "movsq", "rep movsb", "rep movsl", "stosw", "rep stosb", "rep stosq",
+  "lodsb", "lodsw", "lodsl", "lodsq", "rep lodsb", "rep lodsq",
+  "cmpsb", "cmpsw", "cmpsl", "cmpsq", "repe cmpsb", "repne cmpsl",
+  "scasb", "scasw", "scasl", "scasq", "repe scasb", "repne scasq",
   "addr32 movsb", "addr32 rep movsq", "addr32 stosl", "addr32 rep stosw",
+  "addr32 lodsl", "addr32 rep lodsw", "addr32 cmpsw", "addr32 repe cmpsq",
+  "addr32 repne cmpsb", "addr32 scasl", "addr32 repe scasw", "addr32 repne scasb",
+  "xlatb", "xlatb (%ebx)",
   -- arithmetic
   "leaq 8(%rax,%rbx,4), %rcx", "leal (%eax), %ecx", "lea sym(%rip), %rax",
   "leaq (,%rax,8), %rdx", "movq 16(,%rcx,4), %rax", "leal sym(,%ebx,2), %ecx",
@@ -62,7 +68,9 @@ def corpus : List String := [
   "cld", "std",
   -- control flow
   "foo:\n  jmp foo", "je foo", "jne .L1", "jb foo", "jae foo", "ja foo", "jbe foo",
-  "jl foo", "jle foo", "call foo", "call %rax", "jmp %rax",
+  "jl foo", "jle foo", "loop foo", "loope foo", "loopne foo",
+  "addr32 loop foo", "addr32 loope foo", "addr32 loopne foo",
+  "call foo", "call %rax", "jmp %rax",
   "jmp 8(%rax)", "call (%rsp)", "ret", "nop", "nop 5", ".align 16", ".align 16, 0x90",
   "a:\nb: ret\n\nc:",
   -- AVX
@@ -112,12 +120,29 @@ run_meta do
     .word 8 (.sub (.label "b") (.label "a"))] == ".byte a\n.short a\n.long 3\n.quad b-a"
 
 run_meta do
-  assert! ← ["cmove %ax, %bx", "cmovzl %eax, %ebx", "cmovnew %ax, %bx", "cmovnel %eax, %ebx", "cmovneq %rax, %rbx"].allM roundtrips
+  assert! ← ["cmove %ax, %bx", "cmovzl %eax, %ebx", "cmovnew %ax, %bx", "cmovnel %eax, %ebx", "cmovneq %rax, %rbx",
+    "movsd", "rep movsd", "cmpsd", "rep cmpsb", "repz scasb", "repnz cmpsw",
+    "loopz foo", "loopnz foo", "addr32 loopz foo", "addr32 loopnz foo",
+    "xlat", "xlat (%rbx)", "xlat (%ebx)", "addr32 xlatb"].allM roundtrips
 
 -- Printed form is canonical AT&T.
 run_meta do
   let p ← Meta.parse "movq %rax, -16(%rbp,%rcx,8)\nfoo: imul $3, 8(%eax), %ebx\njne foo\nnop"
   assert! toATT p == "movq %rax, -16(%rbp,%rcx,8)\nfoo:\nimull $3, 8(%eax), %ebx\njne foo\nnop"
+  for (inp, expected) in [
+    ("movsd", "movsl"),
+    ("cmpsd", "cmpsl"),
+    ("rep cmpsb", "repe cmpsb"),
+    ("repz scasb", "repe scasb"),
+    ("repnz scasq", "repne scasq"),
+    ("loopz foo", "loope foo"),
+    ("loopnz foo", "loopne foo"),
+    ("xlat", "xlatb"),
+    ("xlat (%rbx)", "xlatb"),
+    ("xlat (%ebx)", "xlatb (%ebx)"),
+    ("addr32 xlatb", "xlatb (%ebx)")
+  ] do
+    assert! toATT (← Meta.parse inp) == expected
 
 -- Every program in the hardware test corpus round-trips.
 run_meta do

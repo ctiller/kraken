@@ -107,6 +107,7 @@ instance : Gen AvxWidth := ⟨gen_ctors% AvxWidth⟩
 instance : Gen RegMm := ⟨gen_ctors% RegMm⟩
 instance : Gen Reg64 := ⟨gen_ctors% Reg64⟩
 instance : Gen CondCode := ⟨gen_ctors% CondCode⟩
+instance : Gen RepCond := ⟨gen_ctors% RepCond⟩
 instance : Gen AddrIndex := ⟨gen_ctors% AddrIndex⟩
 
 -- No nop lengths or alignments; other control flow is rejected by `stepDeterministic`.
@@ -137,11 +138,11 @@ instance {w} : Gen (Operation w) := ⟨gen_ctors% Operation⟩
 instance {w} : Gen (AvxOperation w) := ⟨gen_ctors% AvxOperation⟩
 instance : Gen Instr := ⟨gen_ctors% Instr⟩
 
--- Loads a random 64-bit value into a register other than rsp, or sets up a string instruction.
+-- Loads a random 64-bit value into a register other than rsp, or sets up a string/xlat instruction.
 def genSeed : GenM String := do
-  -- A pointer into the stack mapping, far enough from both ends for a short string, or a small count.
+  -- A pointer into the stack mapping, far enough from both ends for a short string or 256B xlat table, or a small count.
   match ← nextNat 4 with
-  | 0 => return s!"leaq -{100 + (← nextNat 600)}(%rsp), %{← pick #["rsi", "rdi"]}"
+  | 0 => return s!"leaq -{260 + (← nextNat 440)}(%rsp), %{← pick #["rsi", "rdi", "rbx"]}"
   | 1 => return s!"movq ${← nextNat 12}, %rcx"
   | _ => pure ()
   let r ← gen; guard (r != Reg64.rsp)
