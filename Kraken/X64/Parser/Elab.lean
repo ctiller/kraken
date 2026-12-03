@@ -604,6 +604,114 @@ def evalVmovGpWidth (stx : TSyntax `x64_vmov_gp_op) : TermElabM Width := withRef
   | `(x64_vmov_gp_op| vmovq) => pure .W64
   | _                        => throwError "invalid VEX scalar move mnemonic"
 
+/-- The scalar transfer width of legacy `movd` (`.W32`) or `movq` (`.W64`). -/
+def evalMovGpWidth (stx : TSyntax `x64_mov_gp_op) : TermElabM Width := withRef stx do
+  match stx with
+  | `(x64_mov_gp_op| movd) => pure .W32
+  | `(x64_mov_gp_op| movq) => pure .W64
+  | _                      => throwError "invalid SSE2 scalar move mnemonic"
+
+/-- The load or store `AvxOperation` constructor of an `x64_mov_half_op`. -/
+def evalMovHalfOp (isLoad : Bool) (stx : TSyntax `x64_mov_half_op) : TermElabM Expr := withRef stx do
+  match stx with
+  | `(x64_mov_half_op| movlps) => pure (mkConst (if isLoad then ``AvxOperation.movlpsLoad else ``AvxOperation.movlpsStore))
+  | `(x64_mov_half_op| movhps) => pure (mkConst (if isLoad then ``AvxOperation.movhpsLoad else ``AvxOperation.movhpsStore))
+  | `(x64_mov_half_op| movlpd) => pure (mkConst (if isLoad then ``AvxOperation.movlpdLoad else ``AvxOperation.movlpdStore))
+  | `(x64_mov_half_op| movhpd) => pure (mkConst (if isLoad then ``AvxOperation.movhpdLoad else ``AvxOperation.movhpdStore))
+  | _                          => throwError "invalid half-XMM move mnemonic"
+
+/-- The load or store `AvxOperation` constructor of an `x64_vmov_half_op`. -/
+def evalVmovHalfOp (isLoad : Bool) (stx : TSyntax `x64_vmov_half_op) : TermElabM Expr := withRef stx do
+  match stx with
+  | `(x64_vmov_half_op| vmovlps) => pure (mkConst (if isLoad then ``AvxOperation.vmovlpsLoad else ``AvxOperation.vmovlpsStore))
+  | `(x64_vmov_half_op| vmovhps) => pure (mkConst (if isLoad then ``AvxOperation.vmovhpsLoad else ``AvxOperation.vmovhpsStore))
+  | `(x64_vmov_half_op| vmovlpd) => pure (mkConst (if isLoad then ``AvxOperation.vmovlpdLoad else ``AvxOperation.vmovlpdStore))
+  | `(x64_vmov_half_op| vmovhpd) => pure (mkConst (if isLoad then ``AvxOperation.vmovhpdLoad else ``AvxOperation.vmovhpdStore))
+  | _                            => throwError "invalid VEX half-XMM move mnemonic"
+
+/-- Decode an `x64_movmsk_op` into `(ctor, isVex, gprWidth?)`. -/
+def evalMovmskOp (stx : TSyntax `x64_movmsk_op) : TermElabM (Expr × Bool × Option Width) := withRef stx do
+  let (stem, w?) ← splitWidthSuffixed stx
+  match stem with
+  | "pmovmskb"  => pure (mkConst ``AvxOperation.pmovmskb,  false, w?)
+  | "vpmovmskb" => pure (mkConst ``AvxOperation.vpmovmskb, true,  w?)
+  | "movmskps"  => pure (mkConst ``AvxOperation.movmskps,  false, w?)
+  | "vmovmskps" => pure (mkConst ``AvxOperation.vmovmskps, true,  w?)
+  | "movmskpd"  => pure (mkConst ``AvxOperation.movmskpd,  false, w?)
+  | "vmovmskpd" => pure (mkConst ``AvxOperation.vmovmskpd, true,  w?)
+  | _           => throwError "invalid sign-bit mask mnemonic"
+
+/-- Decode an `x64_pextr_op` into `(ctor, memW?, sfxW?)`: `memW? = some w` for `gw`-polymorphic
+    constructors (`pextrb/w`, `extractps`), or `none` for fixed-width `pextrd`/`pextrq`. -/
+def evalPextrOp (stx : TSyntax `x64_pextr_op) : TermElabM (Expr × Option Width × Option Width) := withRef stx do
+  match stx with
+  | `(x64_pextr_op| pextrb)     => pure (mkConst ``AvxOperation.pextrb, some .W8, none)
+  | `(x64_pextr_op| pextrd)     => pure (mkConst ``AvxOperation.pextrd, none, some .W32)
+  | `(x64_pextr_op| pextrq)     => pure (mkConst ``AvxOperation.pextrq, none, some .W64)
+  | `(x64_pextr_op| extractps)  => pure (mkConst ``AvxOperation.extractps, some .W32, none)
+  | `(x64_pextr_op| vpextrb)    => pure (mkConst ``AvxOperation.vpextrb, some .W8, none)
+  | `(x64_pextr_op| vpextrd)    => pure (mkConst ``AvxOperation.vpextrd, none, some .W32)
+  | `(x64_pextr_op| vpextrq)    => pure (mkConst ``AvxOperation.vpextrq, none, some .W64)
+  | `(x64_pextr_op| vextractps) => pure (mkConst ``AvxOperation.vextractps, some .W32, none)
+  | _ =>
+    let (stem, w?) ← splitWidthSuffixed stx
+    match stem with
+    | "pextrw"  => pure (mkConst ``AvxOperation.pextrw, some .W16, w?)
+    | "vpextrw" => pure (mkConst ``AvxOperation.vpextrw, some .W16, w?)
+    | _         => throwError "invalid lane extract mnemonic"
+
+/-- Decode an `x64_pinsr_op` into `(ctor, memW?, sfxW?)`. -/
+def evalPinsrOp (stx : TSyntax `x64_pinsr_op) : TermElabM (Expr × Option Width × Option Width) := withRef stx do
+  match stx with
+  | `(x64_pinsr_op| pinsrb) => pure (mkConst ``AvxOperation.pinsrb, some .W8, none)
+  | `(x64_pinsr_op| pinsrd) => pure (mkConst ``AvxOperation.pinsrd, none, some .W32)
+  | `(x64_pinsr_op| pinsrq) => pure (mkConst ``AvxOperation.pinsrq, none, some .W64)
+  | _ =>
+    let (stem, w?) ← splitWidthSuffixed stx
+    match stem with
+    | "pinsrw" => pure (mkConst ``AvxOperation.pinsrw, some .W16, w?)
+    | _        => throwError "invalid lane insert mnemonic"
+
+/-- Decode an `x64_vpinsr_op` into `(ctor, memW?, sfxW?)`. -/
+def evalVpinsrOp (stx : TSyntax `x64_vpinsr_op) : TermElabM (Expr × Option Width × Option Width) := withRef stx do
+  match stx with
+  | `(x64_vpinsr_op| vpinsrb) => pure (mkConst ``AvxOperation.vpinsrb, some .W8, none)
+  | `(x64_vpinsr_op| vpinsrd) => pure (mkConst ``AvxOperation.vpinsrd, none, some .W32)
+  | `(x64_vpinsr_op| vpinsrq) => pure (mkConst ``AvxOperation.vpinsrq, none, some .W64)
+  | _ =>
+    let (stem, w?) ← splitWidthSuffixed stx
+    match stem with
+    | "vpinsrw" => pure (mkConst ``AvxOperation.vpinsrw, some .W16, w?)
+    | _         => throwError "invalid VEX lane insert mnemonic"
+
+/-- Elaborate the GPR (`r32`/`r64`) or memory (width `memW`) operand of `pextrb/w`, `extractps`,
+    or `pinsrb/w`, returning `(rmExpr, gwExpr)`. -/
+def elabLaneRegOrMem (memW : Width) (sfxW? : Option Width) (stx : TSyntax `x64_operand) :
+    X64ElabM (Expr × Expr) := withRef stx do
+  match stx with
+  | `(x64_operand| $rm:x64_reg_or_mem) =>
+    match rm with
+    | `(x64_reg_or_mem| $m:x64_mem) =>
+      if sfxW?.isSome then throwError "width suffix not allowed with memory operand"
+      let m ← elabMem m
+      let gw := toExpr memW
+      pure (mkApp2 (mkConst ``RegOrMem.mem) gw m, gw)
+    | `(x64_reg_or_mem| $r:x64_reg) =>
+      let (rExpr, gw) ← withOperandWidth sfxW? (elabReg r)
+      if let some w := evalWidth? gw then
+        unless w == .W32 || w == .W64 do throwError "expected 32- or 64-bit register, got {w}"
+      pure (mkApp2 (mkConst ``RegOrMem.reg) gw rExpr, gw)
+    | _ => throwError "expected register or memory operand"
+  | `(x64_operand| ❰ $t ❱) =>
+    let (e, gw) ← withOperandWidth sfxW? do
+      elabAntiquot t (← mkAppWidth (mkConst ``RegOrMem))
+    if gw.isMVar then throwError "could not infer operand width"
+    if let some w := evalWidth? gw then
+      unless w == memW || w == .W32 || w == .W64 do
+        throwError "expected {memW}, 32-, or 64-bit operand, got {w}"
+    pure (e, gw)
+  | _ => throwError "expected register or memory operand, got $"
+
 /-- The `Operation` constructor for the stem of an `x64_shift_op`. -/
 def elabShiftOp : String → TermElabM Expr
   | "shl" | "sal" => pure (mkConst ``Operation.shl)
@@ -782,6 +890,98 @@ def elabInstr (stx : TSyntax `x64_instr) : TermElabM Expr := withRef stx do
       mkAppWidth (mkConst ``AvxOperation.vmovIn) #[toExpr n, dst, src]
   | `(x64_instr| vzeroupper) =>
     pure (toExpr (Instr.avx .W64 .W128 .vzeroupper))
+  | `(x64_instr| $op:x64_mov_gp_op $src:x64_avx_reg, $dst:x64_avx_reg) =>
+    let n ← evalMovGpWidth op
+    if n != .W64 then throwErrorAt op "movd takes no two xmm operands"
+    mkAvxInstr (width? := some .W128) do
+      let src ← elabAvxReg src
+      let dst ← elabAvxReg dst
+      mkAppWidth (mkConst ``AvxOperation.movqReg) #[dst, src]
+  | `(x64_instr| $op:x64_mov_gp_op $src:x64_avx_reg, $dst:x64_operand) =>
+    let n ← evalMovGpWidth op
+    mkAvxInstr (width? := some .W128) do
+      let src ← elabAvxReg src
+      let (dst, _) ← withOperandWidth (some n) (elabRegOrMemOperand dst)
+      mkAppWidth (mkConst ``AvxOperation.movOut) #[toExpr n, dst, src]
+  | `(x64_instr| $op:x64_mov_gp_op $src:x64_operand, $dst:x64_avx_reg) =>
+    let n ← evalMovGpWidth op
+    mkAvxInstr (width? := some .W128) do
+      let (src, _) ← withOperandWidth (some n) (elabRegOrMemOperand src)
+      let dst ← elabAvxReg dst
+      mkAppWidth (mkConst ``AvxOperation.movIn) #[toExpr n, dst, src]
+  | `(x64_instr| $op:x64_mov_half_op $src:x64_mem, $dst:x64_avx_reg) =>
+    let mk ← evalMovHalfOp true op
+    mkAvxInstr (width? := some .W128) do
+      let src ← elabMem src
+      let dst ← elabAvxReg dst
+      mkAppWidth mk #[dst, src]
+  | `(x64_instr| $op:x64_mov_half_op $src:x64_avx_reg, $dst:x64_mem) =>
+    let mk ← evalMovHalfOp false op
+    mkAvxInstr (width? := some .W128) do
+      let src ← elabAvxReg src
+      let dst ← elabMem dst
+      mkAppWidth mk #[dst, src]
+  | `(x64_instr| $op:x64_vmov_half_op $src2:x64_mem, $src1:x64_avx_reg, $dst:x64_avx_reg) =>
+    let mk ← evalVmovHalfOp true op
+    mkAvxInstr (width? := some .W128) do
+      let src2 ← elabMem src2
+      let src1 ← elabAvxReg src1
+      let dst ← elabAvxReg dst
+      mkAppWidth mk #[dst, src1, src2]
+  | `(x64_instr| $op:x64_vmov_half_op $src:x64_avx_reg, $dst:x64_mem) =>
+    let mk ← evalVmovHalfOp false op
+    mkAvxInstr (width? := some .W128) do
+      let src ← elabAvxReg src
+      let dst ← elabMem dst
+      mkAppWidth mk #[dst, src]
+  | `(x64_instr| $op:x64_movmsk_op $src:x64_avx_reg, $dst:x64_reg) =>
+    let (mk, isVex, gprW?) ← evalMovmskOp op
+    mkAvxInstr (width? := if isVex then none else some .W128) do
+      let srcExpr ← elabAvxReg src
+      let w ← instantiateMVars (← getOperandWidth)
+      if evalAvxWidth? w == some .W512 then
+        throwErrorAt src "sign-bit mask extraction does not support zmm registers"
+      let (dstExpr, gw) ← withOperandWidth gprW? (elabReg dst)
+      if let some w := evalWidth? gw then
+        unless w == .W32 || w == .W64 do throwErrorAt dst "expected 32- or 64-bit register, got {w}"
+      mkAppWidth mk #[gw, dstExpr, srcExpr]
+  | `(x64_instr| $op:x64_pextr_op $imm:x64_imm, $src:x64_avx_reg, $dst:x64_operand) =>
+    let (mk, memW?, sfxW?) ← evalPextrOp op
+    mkAvxInstr (width? := some .W128) do
+      let imm ← elabImm imm
+      let src ← elabAvxReg src
+      match memW? with
+      | some memW =>
+        let (dst, gw) ← elabLaneRegOrMem memW sfxW? dst
+        mkAppWidth mk #[gw, dst, src, imm]
+      | none =>
+        let (dst, _) ← withOperandWidth sfxW? (elabRegOrMemOperand dst)
+        mkAppWidth mk #[dst, src, imm]
+  | `(x64_instr| $op:x64_pinsr_op $imm:x64_imm, $src:x64_operand, $dst:x64_avx_reg) =>
+    let (mk, memW?, sfxW?) ← evalPinsrOp op
+    mkAvxInstr (width? := some .W128) do
+      let imm ← elabImm imm
+      let dst ← elabAvxReg dst
+      match memW? with
+      | some memW =>
+        let (src, gw) ← elabLaneRegOrMem memW sfxW? src
+        mkAppWidth mk #[gw, dst, src, imm]
+      | none =>
+        let (src, _) ← withOperandWidth sfxW? (elabRegOrMemOperand src)
+        mkAppWidth mk #[dst, src, imm]
+  | `(x64_instr| $op:x64_vpinsr_op $imm:x64_imm, $src2:x64_operand, $src1:x64_avx_reg, $dst:x64_avx_reg) =>
+    let (mk, memW?, sfxW?) ← evalVpinsrOp op
+    mkAvxInstr (width? := some .W128) do
+      let imm ← elabImm imm
+      let src1 ← elabAvxReg src1
+      let dst ← elabAvxReg dst
+      match memW? with
+      | some memW =>
+        let (src2, gw) ← elabLaneRegOrMem memW sfxW? src2
+        mkAppWidth mk #[gw, dst, src1, src2, imm]
+      | none =>
+        let (src2, _) ← withOperandWidth sfxW? (elabRegOrMemOperand src2)
+        mkAppWidth mk #[dst, src1, src2, imm]
   | `(x64_instr| $op:x64_shift_op $dst:x64_operand) =>
     let (stem, width?) ← splitWidthSuffixed op
     mkRegularInstr (width? := width?) do

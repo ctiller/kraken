@@ -357,6 +357,63 @@ syntax &"vmovd" : x64_vmov_gp_op
 /-- Move quadword between XMM and 64-bit GPR/memory or XMM (zeroing upper bits). -/
 syntax &"vmovq" : x64_vmov_gp_op
 
+/-- Legacy SSE2 32/64-bit transfer mnemonics (`movd`, `movq`). -/
+declare_syntax_cat x64_mov_gp_op (behavior := both)
+/-- Move doubleword between XMM and 32-bit GPR/memory (preserving upper bits). -/
+syntax &"movd" : x64_mov_gp_op
+/-- Move quadword between XMM and 64-bit GPR/memory or XMM (preserving upper bits). -/
+syntax &"movq" : x64_mov_gp_op
+
+/-- Legacy SSE 64-bit half-XMM memory transfer mnemonics (`movlps`, `movhps`, `movlpd`, `movhpd`). -/
+declare_syntax_cat x64_mov_half_op (behavior := both)
+syntax &"movlps" : x64_mov_half_op
+syntax &"movhps" : x64_mov_half_op
+syntax &"movlpd" : x64_mov_half_op
+syntax &"movhpd" : x64_mov_half_op
+
+/-- VEX 64-bit half-XMM memory transfer mnemonics (`vmovlps`, `vmovhps`, `vmovlpd`, `vmovhpd`). -/
+declare_syntax_cat x64_vmov_half_op (behavior := both)
+syntax &"vmovlps" : x64_vmov_half_op
+syntax &"vmovhps" : x64_vmov_half_op
+syntax &"vmovlpd" : x64_vmov_half_op
+syntax &"vmovhpd" : x64_vmov_half_op
+
+/-- Vector sign-bit mask extraction mnemonics (`pmovmskb`, `movmskps`, `movmskpd`, and VEX forms). -/
+declare_syntax_cat x64_movmsk_op (behavior := both)
+syntax_affixed (suffixes := lq) "pmovmskb" : x64_movmsk_op
+syntax_affixed (suffixes := lq) "vpmovmskb" : x64_movmsk_op
+syntax_affixed (suffixes := lq) "movmskps" : x64_movmsk_op
+syntax_affixed (suffixes := lq) "vmovmskps" : x64_movmsk_op
+syntax_affixed (suffixes := lq) "movmskpd" : x64_movmsk_op
+syntax_affixed (suffixes := lq) "vmovmskpd" : x64_movmsk_op
+
+/-- Lane extraction mnemonics (`pextrb/w/d/q`, `extractps`, and VEX forms). -/
+declare_syntax_cat x64_pextr_op (behavior := both)
+syntax &"pextrb" : x64_pextr_op
+syntax_affixed (suffixes := lq) "pextrw" : x64_pextr_op
+syntax &"pextrd" : x64_pextr_op
+syntax &"pextrq" : x64_pextr_op
+syntax &"extractps" : x64_pextr_op
+syntax &"vpextrb" : x64_pextr_op
+syntax_affixed (suffixes := lq) "vpextrw" : x64_pextr_op
+syntax &"vpextrd" : x64_pextr_op
+syntax &"vpextrq" : x64_pextr_op
+syntax &"vextractps" : x64_pextr_op
+
+/-- Legacy SSE lane insertion mnemonics (`pinsrb/w/d/q`). -/
+declare_syntax_cat x64_pinsr_op (behavior := both)
+syntax &"pinsrb" : x64_pinsr_op
+syntax_affixed (suffixes := lq) "pinsrw" : x64_pinsr_op
+syntax &"pinsrd" : x64_pinsr_op
+syntax &"pinsrq" : x64_pinsr_op
+
+/-- VEX lane insertion mnemonics (`vpinsrb/w/d/q`). -/
+declare_syntax_cat x64_vpinsr_op (behavior := both)
+syntax &"vpinsrb" : x64_vpinsr_op
+syntax_affixed (suffixes := lq) "vpinsrw" : x64_vpinsr_op
+syntax &"vpinsrd" : x64_vpinsr_op
+syntax &"vpinsrq" : x64_vpinsr_op
+
 /-- Shift and rotate mnemonics (1- or 2-operand forms). -/
 declare_syntax_cat x64_shift_op (behavior := both)
 /-- Shift logical left. -/
@@ -446,6 +503,17 @@ syntax (priority := low) withPosition(x64_vmov_gp_op ppSpace lineEq x64_avx_reg 
 syntax withPosition(x64_vmov_gp_op ppSpace lineEq x64_avx_reg ", " lineEq x64_operand) : x64_instr
 syntax withPosition(x64_vmov_gp_op ppSpace lineEq x64_operand ", " lineEq x64_avx_reg) : x64_instr
 syntax &"vzeroupper" : x64_instr
+syntax (priority := low) withPosition(x64_mov_gp_op ppSpace lineEq x64_avx_reg ", " lineEq x64_avx_reg) : x64_instr
+syntax (priority := default - 1) withPosition(x64_mov_gp_op ppSpace lineEq x64_avx_reg ", " lineEq x64_operand) : x64_instr
+syntax (priority := default - 1) withPosition(x64_mov_gp_op ppSpace lineEq x64_operand ", " lineEq x64_avx_reg) : x64_instr
+syntax withPosition(x64_mov_half_op ppSpace lineEq x64_mem ", " lineEq x64_avx_reg) : x64_instr
+syntax withPosition(x64_mov_half_op ppSpace lineEq x64_avx_reg ", " lineEq x64_mem) : x64_instr
+syntax withPosition(x64_vmov_half_op ppSpace lineEq x64_mem ", " lineEq x64_avx_reg ", " lineEq x64_avx_reg) : x64_instr
+syntax withPosition(x64_vmov_half_op ppSpace lineEq x64_avx_reg ", " lineEq x64_mem) : x64_instr
+syntax withPosition(x64_movmsk_op ppSpace lineEq x64_avx_reg ", " lineEq x64_reg) : x64_instr
+syntax withPosition(x64_pextr_op ppSpace lineEq x64_imm ", " lineEq x64_avx_reg ", " lineEq x64_operand) : x64_instr
+syntax withPosition(x64_pinsr_op ppSpace lineEq x64_imm ", " lineEq x64_operand ", " lineEq x64_avx_reg) : x64_instr
+syntax withPosition(x64_vpinsr_op ppSpace lineEq x64_imm ", " lineEq x64_operand ", " lineEq x64_avx_reg ", " lineEq x64_avx_reg) : x64_instr
 syntax withPosition(x64_shift_op ppSpace lineEq x64_operand) : x64_instr
 syntax withPosition(x64_shift_op ppSpace lineEq x64_shift_count ", " lineEq x64_operand) : x64_instr
 syntax withPosition(x64_shd_op ppSpace lineEq x64_shift_count ", " lineEq x64_reg ", " lineEq x64_operand) : x64_instr

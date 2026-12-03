@@ -216,6 +216,15 @@ def BitVec.lane {w : Nat} (c i : Nat) (v : BitVec w) : BitVec c :=
 def BitVec.ofLanes (w c : Nat) (f : Nat → BitVec c) : BitVec w :=
   (List.range (w / c)).foldl (fun acc i => acc ||| ((f i).setWidth w <<< (c * i))) 0#w
 
+/-- `v` with its `c`-bit lane `idx` replaced by `elem`. -/
+def BitVec.setLane {w : Nat} (c idx : Nat) (v : BitVec w) (elem : BitVec c) : BitVec w :=
+  BitVec.ofLanes w c fun i => if i == idx then elem else v.lane c i
+
+/-- Bitmask of the most significant bit of each `c`-bit lane of `v`, zero-extended to `n` bits. -/
+def BitVec.msbMask {w : Nat} (c n : Nat) (v : BitVec w) : BitVec n :=
+  BitVec.ofNat n <| (List.range (w / c)).foldl (fun acc i =>
+    if (v.lane c i).msb then acc ||| (1 <<< i) else acc) 0
+
 /-- Bytes of `a` picked by the bytes of `m`, within each 16-byte block.
 
 An index byte with its top bit set picks zero; otherwise its low four bits pick a byte. -/
@@ -515,6 +524,13 @@ match o with
   | .reg r => ret (s.regs.get r) s
   | .mem a => a.interp s.regs p (fun addr => s.load (addr.zeroExtend _) w ret)
 
+/-- Read a `laneW`-sized element from a GPR (its low bits) or from memory (exact `laneW` bytes). -/
+def RegOrMem.interpLane {gw} [AddressSize] (laneW : Width) (o : RegOrMem gw) (s : MachineData)
+    (p : Std.Rco Int64) (ret : laneW.type → MachineData → Effects) : Effects :=
+  match o with
+  | .reg r => ret ((s.regs.get r).take laneW.bits) s
+  | .mem a => a.interp s.regs p (fun addr => s.load (addr.zeroExtend _) laneW ret)
+
 def AvxRegOrMem.interp {w} [AddressSize]
   (o : AvxRegOrMem w) (s : MachineData) (p : Std.Rco Int64)
   (ret : w.type → MachineData → Effects) (checkAlign : Bool := false) :=
@@ -536,6 +552,13 @@ def MachineData.setAvxLegacyReg (s : MachineData) {w : AvxWidth} (r : AvxReg w) 
 def MachineData.set {w} [AddressSize] (s : MachineData) (d : Dst w) (v : w.type) (p : Std.Rco Int64) (ret : MachineData → Effects) : Effects :=
   match d with
   | .reg r => ret (s.setReg r v)
+  | .mem a => a.interp s.regs p (fun addr => s.store (addr.zeroExtend _) v ret)
+
+/-- Write a `laneW`-sized element to a GPR (zero-extended) or to memory (exact `laneW` bytes). -/
+def MachineData.setExtract [AddressSize] (s : MachineData) {gw} (laneW : Width) (d : Dst gw)
+    (v : laneW.type) (p : Std.Rco Int64) (ret : MachineData → Effects) : Effects :=
+  match d with
+  | .reg r => ret (s.setReg r (v.zeroExtend _))
   | .mem a => a.interp s.regs p (fun addr => s.store (addr.zeroExtend _) v ret)
 
 def MachineData.setAvx {aw} [AddressSize] (s : MachineData) (d : AvxDst aw) (v : aw.type) (p : Std.Rco Int64) (ret : MachineData → Effects) (checkAlign : Bool := false) : Effects :=
@@ -997,6 +1020,88 @@ match i with
   | .vmovOut n dst src => s.set dst ((s.zmms.get src).take n.bits) p next
   | .vmovq dst src => next (s.setAvxReg dst (((s.zmms.get src).take 64).zeroExtend _))
   | .vzeroupper => next { s with zmms := s.zmms.zeroUpper }
+  | .movIn _ dst src => src.interp s p (fun v s => next (s.setAvxLegacyReg dst (v.zeroExtend _)))
+  | .movOut n dst src => s.set dst ((s.zmms.get src).take n.bits) p next
+  | .movqReg dst src => next (s.setAvxLegacyReg dst (((s.zmms.get src).take 64).zeroExtend _))
+  | .movlpsLoad dst src | .movlpdLoad dst src =>
+    src.interp s.regs p (fun addr =>
+    s.load (addr.zeroExtend _) .W64 (fun v s =>
+      let old := s.zmms.get dst
+      next (s.setAvxLegacyReg dst (((old.extractLsb' 64 64) ++ v).setWidth _))))
+  | .movhpsLoad dst src | .movhpdLoad dst src =>
+    src.interp s.regs p (fun addr =>
+    s.load (addr.zeroExtend _) .W64 (fun v s =>
+      let old := s.zmms.get dst
+      next (s.setAvxLegacyReg dst ((v ++ old.take 64).setWidth _))))
+  | .movlpsStore dst src | .movlpdStore dst src
+  | .vmovlpsStore dst src | .vmovlpdStore dst src =>
+    let v := (s.zmms.get src).take 64
+    dst.interp s.regs p (fun addr => s.store (addr.zeroExtend _) v next)
+  | .movhpsStore dst src | .movhpdStore dst src
+  | .vmovhpsStore dst src | .vmovhpdStore dst src =>
+    let v := (s.zmms.get src).extractLsb' 64 64
+    dst.interp s.regs p (fun addr => s.store (addr.zeroExtend _) v next)
+  | .vmovlpsLoad dst src1 src2 | .vmovlpdLoad dst src1 src2 =>
+    src2.interp s.regs p (fun addr =>
+    s.load (addr.zeroExtend _) .W64 (fun v s =>
+      let old := s.zmms.get src1
+      next (s.setAvxReg dst (((old.extractLsb' 64 64) ++ v).setWidth _))))
+  | .vmovhpsLoad dst src1 src2 | .vmovhpdLoad dst src1 src2 =>
+    src2.interp s.regs p (fun addr =>
+    s.load (addr.zeroExtend _) .W64 (fun v s =>
+      let old := s.zmms.get src1
+      next (s.setAvxReg dst ((v ++ old.take 64).setWidth _))))
+  | .pmovmskb gw dst src | .vpmovmskb gw dst src =>
+    next (s.setReg dst ((s.zmms.get src).msbMask 8 gw.bits))
+  | .movmskps gw dst src | .vmovmskps gw dst src =>
+    next (s.setReg dst ((s.zmms.get src).msbMask 32 gw.bits))
+  | .movmskpd gw dst src | .vmovmskpd gw dst src =>
+    next (s.setReg dst ((s.zmms.get src).msbMask 64 gw.bits))
+  | .pextrb _ dst src imm | .vpextrb _ dst src imm =>
+    imm.interp p (fun imm =>
+      s.setExtract .W8 dst ((s.zmms.get src).lane 8 ((imm.toBitVec.take 8).toNat % 16)) p next)
+  | .pextrw _ dst src imm | .vpextrw _ dst src imm =>
+    imm.interp p (fun imm =>
+      s.setExtract .W16 dst ((s.zmms.get src).lane 16 ((imm.toBitVec.take 8).toNat % 8)) p next)
+  | .pextrd dst src imm | .vpextrd dst src imm
+  | .extractps _ dst src imm | .vextractps _ dst src imm =>
+    imm.interp p (fun imm =>
+      s.setExtract .W32 dst ((s.zmms.get src).lane 32 ((imm.toBitVec.take 8).toNat % 4)) p next)
+  | .pextrq dst src imm | .vpextrq dst src imm =>
+    imm.interp p (fun imm =>
+      s.setExtract .W64 dst ((s.zmms.get src).lane 64 ((imm.toBitVec.take 8).toNat % 2)) p next)
+  | .pinsrb _ dst src imm =>
+    src.interpLane .W8 s p (fun v s =>
+    imm.interp p (fun imm =>
+      next (s.setAvxLegacyReg dst ((s.zmms.get dst).setLane 8 ((imm.toBitVec.take 8).toNat % 16) v))))
+  | .pinsrw _ dst src imm =>
+    src.interpLane .W16 s p (fun v s =>
+    imm.interp p (fun imm =>
+      next (s.setAvxLegacyReg dst ((s.zmms.get dst).setLane 16 ((imm.toBitVec.take 8).toNat % 8) v))))
+  | .pinsrd dst src imm =>
+    src.interpLane .W32 s p (fun v s =>
+    imm.interp p (fun imm =>
+      next (s.setAvxLegacyReg dst ((s.zmms.get dst).setLane 32 ((imm.toBitVec.take 8).toNat % 4) v))))
+  | .pinsrq dst src imm =>
+    src.interpLane .W64 s p (fun v s =>
+    imm.interp p (fun imm =>
+      next (s.setAvxLegacyReg dst ((s.zmms.get dst).setLane 64 ((imm.toBitVec.take 8).toNat % 2) v))))
+  | .vpinsrb _ dst src1 src2 imm =>
+    src2.interpLane .W8 s p (fun v s =>
+    imm.interp p (fun imm =>
+      next (s.setAvxReg dst ((s.zmms.get src1).setLane 8 ((imm.toBitVec.take 8).toNat % 16) v))))
+  | .vpinsrw _ dst src1 src2 imm =>
+    src2.interpLane .W16 s p (fun v s =>
+    imm.interp p (fun imm =>
+      next (s.setAvxReg dst ((s.zmms.get src1).setLane 16 ((imm.toBitVec.take 8).toNat % 8) v))))
+  | .vpinsrd dst src1 src2 imm =>
+    src2.interpLane .W32 s p (fun v s =>
+    imm.interp p (fun imm =>
+      next (s.setAvxReg dst ((s.zmms.get src1).setLane 32 ((imm.toBitVec.take 8).toNat % 4) v))))
+  | .vpinsrq dst src1 src2 imm =>
+    src2.interpLane .W64 s p (fun v s =>
+    imm.interp p (fun imm =>
+      next (s.setAvxReg dst ((s.zmms.get src1).setLane 64 ((imm.toBitVec.take 8).toNat % 2) v))))
   -- The SHA instructions read and write the low 128 bits only.
   | .sha256rnds2 dst src =>
     src.interp s p (checkAlign := true) (fun abef s =>

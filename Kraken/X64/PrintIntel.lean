@@ -95,6 +95,12 @@ def RegOrMem.toStr {w} (rm : RegOrMem w) (addr_w : Width := .W64) : String := ma
     | .W8 => "BYTE PTR " ++ a.toStr addr_w
 instance {w} : ToString (RegOrMem w) where toString rm := rm.toStr
 
+/-- Print a `RegOrMem`, using `memW` for the Intel memory-size qualifier when it is a memory operand. -/
+def RegOrMem.toStrMem {w} (memW : Width) (rm : RegOrMem w) (addr_w : Width := .W64) : String :=
+  match rm with
+  | .reg r => ToString.toString r
+  | .mem a => RegOrMem.toStr (w := memW) (.mem a) addr_w
+
 def AvxRegOrMem.toStr {w} (rm : AvxRegOrMem w) (addr_w : Width := .W64) : String := match rm with
   | .avx r => ToString.toString r
   | .mem a => match w with
@@ -192,8 +198,11 @@ def Operation.toStr {w} (op : Operation w) (addr_w : Width := .W64) : String := 
   | .nopalign a (some p) => s!".align {a}, {p}"
 instance {w} : ToString (Operation w) where toString op := op.toStr
 
-/-- The mnemonic of a move between a vector register and 32 or 64 bits elsewhere. -/
+/-- The mnemonic of a VEX move between a vector register and 32 or 64 bits elsewhere. -/
 def vmovName (n : Width) : String := if n == .W32 then "vmovd" else "vmovq"
+
+/-- The mnemonic of a legacy SSE2 move between a vector register and 32 or 64 bits elsewhere. -/
+def movName (n : Width) : String := if n == .W32 then "movd" else "movq"
 
 def AvxOperation.toStr {w} (op : AvxOperation w) (addr_w : Width := .W64) : String := match op with
   | .movups dst src => s!"movups {dst.toStr addr_w}, {src.toStr addr_w}"
@@ -213,6 +222,49 @@ def AvxOperation.toStr {w} (op : AvxOperation w) (addr_w : Width := .W64) : Stri
   | .vmovOut n dst src => s!"{vmovName n} {dst.toStr addr_w}, {src}"
   | .vmovq dst src => s!"vmovq {dst}, {src}"
   | .vzeroupper => "vzeroupper"
+  | .movIn n dst src => s!"{movName n} {dst}, {src.toStr addr_w}"
+  | .movOut n dst src => s!"{movName n} {dst.toStr addr_w}, {src}"
+  | .movqReg dst src => s!"movq {dst}, {src}"
+  | .movlpsLoad dst src => s!"movlps {dst}, QWORD PTR {src.toStr addr_w}"
+  | .movhpsLoad dst src => s!"movhps {dst}, QWORD PTR {src.toStr addr_w}"
+  | .movlpdLoad dst src => s!"movlpd {dst}, QWORD PTR {src.toStr addr_w}"
+  | .movhpdLoad dst src => s!"movhpd {dst}, QWORD PTR {src.toStr addr_w}"
+  | .movlpsStore dst src => s!"movlps QWORD PTR {dst.toStr addr_w}, {src}"
+  | .movhpsStore dst src => s!"movhps QWORD PTR {dst.toStr addr_w}, {src}"
+  | .movlpdStore dst src => s!"movlpd QWORD PTR {dst.toStr addr_w}, {src}"
+  | .movhpdStore dst src => s!"movhpd QWORD PTR {dst.toStr addr_w}, {src}"
+  | .vmovlpsLoad dst src1 src2 => s!"vmovlps {dst}, {src1}, QWORD PTR {src2.toStr addr_w}"
+  | .vmovhpsLoad dst src1 src2 => s!"vmovhps {dst}, {src1}, QWORD PTR {src2.toStr addr_w}"
+  | .vmovlpdLoad dst src1 src2 => s!"vmovlpd {dst}, {src1}, QWORD PTR {src2.toStr addr_w}"
+  | .vmovhpdLoad dst src1 src2 => s!"vmovhpd {dst}, {src1}, QWORD PTR {src2.toStr addr_w}"
+  | .vmovlpsStore dst src => s!"vmovlps QWORD PTR {dst.toStr addr_w}, {src}"
+  | .vmovhpsStore dst src => s!"vmovhps QWORD PTR {dst.toStr addr_w}, {src}"
+  | .vmovlpdStore dst src => s!"vmovlpd QWORD PTR {dst.toStr addr_w}, {src}"
+  | .vmovhpdStore dst src => s!"vmovhpd QWORD PTR {dst.toStr addr_w}, {src}"
+  | .pmovmskb _ dst src => s!"pmovmskb {dst}, {src}"
+  | .vpmovmskb _ dst src => s!"vpmovmskb {dst}, {src}"
+  | .movmskps _ dst src => s!"movmskps {dst}, {src}"
+  | .vmovmskps _ dst src => s!"vmovmskps {dst}, {src}"
+  | .movmskpd _ dst src => s!"movmskpd {dst}, {src}"
+  | .vmovmskpd _ dst src => s!"vmovmskpd {dst}, {src}"
+  | .pextrb _ dst src imm => s!"pextrb {dst.toStrMem .W8 addr_w}, {src}, {imm}"
+  | .pextrw _ dst src imm => s!"pextrw {dst.toStrMem .W16 addr_w}, {src}, {imm}"
+  | .pextrd dst src imm => s!"pextrd {dst.toStr addr_w}, {src}, {imm}"
+  | .pextrq dst src imm => s!"pextrq {dst.toStr addr_w}, {src}, {imm}"
+  | .extractps _ dst src imm => s!"extractps {dst.toStrMem .W32 addr_w}, {src}, {imm}"
+  | .vpextrb _ dst src imm => s!"vpextrb {dst.toStrMem .W8 addr_w}, {src}, {imm}"
+  | .vpextrw _ dst src imm => s!"vpextrw {dst.toStrMem .W16 addr_w}, {src}, {imm}"
+  | .vpextrd dst src imm => s!"vpextrd {dst.toStr addr_w}, {src}, {imm}"
+  | .vpextrq dst src imm => s!"vpextrq {dst.toStr addr_w}, {src}, {imm}"
+  | .vextractps _ dst src imm => s!"vextractps {dst.toStrMem .W32 addr_w}, {src}, {imm}"
+  | .pinsrb _ dst src imm => s!"pinsrb {dst}, {src.toStrMem .W8 addr_w}, {imm}"
+  | .pinsrw _ dst src imm => s!"pinsrw {dst}, {src.toStrMem .W16 addr_w}, {imm}"
+  | .pinsrd dst src imm => s!"pinsrd {dst}, {src.toStr addr_w}, {imm}"
+  | .pinsrq dst src imm => s!"pinsrq {dst}, {src.toStr addr_w}, {imm}"
+  | .vpinsrb _ dst src1 src2 imm => s!"vpinsrb {dst}, {src1}, {src2.toStrMem .W8 addr_w}, {imm}"
+  | .vpinsrw _ dst src1 src2 imm => s!"vpinsrw {dst}, {src1}, {src2.toStrMem .W16 addr_w}, {imm}"
+  | .vpinsrd dst src1 src2 imm => s!"vpinsrd {dst}, {src1}, {src2.toStr addr_w}, {imm}"
+  | .vpinsrq dst src1 src2 imm => s!"vpinsrq {dst}, {src1}, {src2.toStr addr_w}, {imm}"
   | .sha256rnds2 dst src => s!"sha256rnds2 {dst.toStr addr_w}, {src.toStr addr_w}, xmm0"
   | .sha256msg1 dst src => s!"sha256msg1 {dst.toStr addr_w}, {src.toStr addr_w}"
   | .sha256msg2 dst src => s!"sha256msg2 {dst.toStr addr_w}, {src.toStr addr_w}"

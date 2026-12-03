@@ -79,3 +79,65 @@ private def busy : MachineData :=
     Operation.interp (w := .W64) (.jcc .z "missing_target") ⟨0, 2⟩ { s with status := { s.status with zf := true } } (fun st => .done ⟨st, 2⟩) (fun a st => .done ⟨st, a⟩)) with
   | .resolve_label l _ => l == "missing_target"
   | _ => false
+
+/-! Exact memory access spans (1/2/4/8 bytes, unaligned) for SIMD↔GPR and half-XMM transfers. -/
+
+private def avxAccessChecks (op : AvxOperation .W128) (addr : Int64) :
+    Option (List (Nat × Nat) × List (Nat × Nat)) :=
+  letI : AddressSize := ⟨.W64⟩
+  let st : MachineData := { s with regs := { rax := addr.toUInt64 } }
+  accessChecks (op.interp ⟨0, 4⟩ st fun st => .done ⟨st, 4⟩)
+
+private def raxMem : AddrExpr := ⟨some (.reg .rax), none, .int64 0⟩
+private def xmm0 : AvxReg .W128 := .xmm .mm0
+private def xmm1 : AvxReg .W128 := .xmm .mm1
+
+-- Legacy movd (4B) and movq (8B), unaligned
+#guard avxAccessChecks (.movIn .W32 xmm0 (.mem raxMem)) 0x1001 == some ([(0x1001, 0x1005)], [])
+#guard avxAccessChecks (.movOut .W32 (.mem raxMem) xmm0) 0x1001 == some ([], [(0x1001, 0x1005)])
+#guard avxAccessChecks (.movIn .W64 xmm0 (.mem raxMem)) 0x1001 == some ([(0x1001, 0x1009)], [])
+#guard avxAccessChecks (.movOut .W64 (.mem raxMem) xmm0) 0x1001 == some ([], [(0x1001, 0x1009)])
+
+-- Half-XMM loads/stores (8B, unaligned)
+#guard avxAccessChecks (.movlpsLoad xmm0 raxMem) 0x1001 == some ([(0x1001, 0x1009)], [])
+#guard avxAccessChecks (.movhpsLoad xmm0 raxMem) 0x1001 == some ([(0x1001, 0x1009)], [])
+#guard avxAccessChecks (.movlpdLoad xmm0 raxMem) 0x1001 == some ([(0x1001, 0x1009)], [])
+#guard avxAccessChecks (.movhpdLoad xmm0 raxMem) 0x1001 == some ([(0x1001, 0x1009)], [])
+#guard avxAccessChecks (.movlpsStore raxMem xmm0) 0x1001 == some ([], [(0x1001, 0x1009)])
+#guard avxAccessChecks (.movhpsStore raxMem xmm0) 0x1001 == some ([], [(0x1001, 0x1009)])
+#guard avxAccessChecks (.movlpdStore raxMem xmm0) 0x1001 == some ([], [(0x1001, 0x1009)])
+#guard avxAccessChecks (.movhpdStore raxMem xmm0) 0x1001 == some ([], [(0x1001, 0x1009)])
+#guard avxAccessChecks (.vmovlpsLoad xmm0 xmm1 raxMem) 0x1001 == some ([(0x1001, 0x1009)], [])
+#guard avxAccessChecks (.vmovhpsLoad xmm0 xmm1 raxMem) 0x1001 == some ([(0x1001, 0x1009)], [])
+#guard avxAccessChecks (.vmovlpdLoad xmm0 xmm1 raxMem) 0x1001 == some ([(0x1001, 0x1009)], [])
+#guard avxAccessChecks (.vmovhpdLoad xmm0 xmm1 raxMem) 0x1001 == some ([(0x1001, 0x1009)], [])
+#guard avxAccessChecks (.vmovlpsStore raxMem xmm0) 0x1001 == some ([], [(0x1001, 0x1009)])
+#guard avxAccessChecks (.vmovhpsStore raxMem xmm0) 0x1001 == some ([], [(0x1001, 0x1009)])
+#guard avxAccessChecks (.vmovlpdStore raxMem xmm0) 0x1001 == some ([], [(0x1001, 0x1009)])
+#guard avxAccessChecks (.vmovhpdStore raxMem xmm0) 0x1001 == some ([], [(0x1001, 0x1009)])
+
+-- Lane extracts to memory: 1B / 2B / 4B / 8B (even if gw != lane width)
+#guard avxAccessChecks (.pextrb .W8 (.mem raxMem) xmm0 (.int64 3)) 0x1001 == some ([], [(0x1001, 0x1002)])
+#guard avxAccessChecks (.pextrb .W64 (.mem raxMem) xmm0 (.int64 3)) 0x1001 == some ([], [(0x1001, 0x1002)])
+#guard avxAccessChecks (.vpextrb .W8 (.mem raxMem) xmm0 (.int64 3)) 0x1001 == some ([], [(0x1001, 0x1002)])
+#guard avxAccessChecks (.pextrw .W16 (.mem raxMem) xmm0 (.int64 3)) 0x1001 == some ([], [(0x1001, 0x1003)])
+#guard avxAccessChecks (.pextrw .W64 (.mem raxMem) xmm0 (.int64 3)) 0x1001 == some ([], [(0x1001, 0x1003)])
+#guard avxAccessChecks (.vpextrw .W16 (.mem raxMem) xmm0 (.int64 3)) 0x1001 == some ([], [(0x1001, 0x1003)])
+#guard avxAccessChecks (.pextrd (.mem raxMem) xmm0 (.int64 1)) 0x1001 == some ([], [(0x1001, 0x1005)])
+#guard avxAccessChecks (.vpextrd (.mem raxMem) xmm0 (.int64 1)) 0x1001 == some ([], [(0x1001, 0x1005)])
+#guard avxAccessChecks (.extractps .W32 (.mem raxMem) xmm0 (.int64 1)) 0x1001 == some ([], [(0x1001, 0x1005)])
+#guard avxAccessChecks (.vextractps .W32 (.mem raxMem) xmm0 (.int64 1)) 0x1001 == some ([], [(0x1001, 0x1005)])
+#guard avxAccessChecks (.pextrq (.mem raxMem) xmm0 (.int64 1)) 0x1001 == some ([], [(0x1001, 0x1009)])
+#guard avxAccessChecks (.vpextrq (.mem raxMem) xmm0 (.int64 1)) 0x1001 == some ([], [(0x1001, 0x1009)])
+
+-- Lane inserts from memory: 1B / 2B / 4B / 8B (even if gw != lane width)
+#guard avxAccessChecks (.pinsrb .W8 xmm0 (.mem raxMem) (.int64 3)) 0x1001 == some ([(0x1001, 0x1002)], [])
+#guard avxAccessChecks (.pinsrb .W64 xmm0 (.mem raxMem) (.int64 3)) 0x1001 == some ([(0x1001, 0x1002)], [])
+#guard avxAccessChecks (.vpinsrb .W8 xmm0 xmm1 (.mem raxMem) (.int64 3)) 0x1001 == some ([(0x1001, 0x1002)], [])
+#guard avxAccessChecks (.pinsrw .W16 xmm0 (.mem raxMem) (.int64 3)) 0x1001 == some ([(0x1001, 0x1003)], [])
+#guard avxAccessChecks (.pinsrw .W64 xmm0 (.mem raxMem) (.int64 3)) 0x1001 == some ([(0x1001, 0x1003)], [])
+#guard avxAccessChecks (.vpinsrw .W16 xmm0 xmm1 (.mem raxMem) (.int64 3)) 0x1001 == some ([(0x1001, 0x1003)], [])
+#guard avxAccessChecks (.pinsrd xmm0 (.mem raxMem) (.int64 1)) 0x1001 == some ([(0x1001, 0x1005)], [])
+#guard avxAccessChecks (.vpinsrd xmm0 xmm1 (.mem raxMem) (.int64 1)) 0x1001 == some ([(0x1001, 0x1005)], [])
+#guard avxAccessChecks (.pinsrq xmm0 (.mem raxMem) (.int64 1)) 0x1001 == some ([(0x1001, 0x1009)], [])
+#guard avxAccessChecks (.vpinsrq xmm0 xmm1 (.mem raxMem) (.int64 1)) 0x1001 == some ([(0x1001, 0x1009)], [])

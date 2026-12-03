@@ -963,12 +963,266 @@ vprord $7, %zmm7, %zmm8
 vpsrld $3, %xmm9, %xmm10
 vpternlogd $0xca, %zmm11, %zmm12, %zmm13
 vpternlogd $0x96, 64(%rsp), %zmm14, %zmm31
+⸩,
+    ⸨prog|
+movd %eax, %xmm0
+movd 4(%rsp), %xmm1
+movd %xmm0, %ebx
+movd %xmm1, 8(%rsp)
+movq %rax, %xmm2
+movq 16(%rsp), %xmm3
+movq %xmm2, %rcx
+movq %xmm3, 24(%rsp)
+movq %xmm2, %xmm4
+movlps (%rsp), %xmm0
+movhps 8(%rsp), %xmm1
+movlpd 16(%rsp), %xmm2
+movhpd 24(%rsp), %xmm3
+movlps %xmm0, (%rsp)
+movhps %xmm1, 8(%rsp)
+movlpd %xmm2, 16(%rsp)
+movhpd %xmm3, 24(%rsp)
+vmovlps (%rsp), %xmm1, %xmm0
+vmovhps 8(%rsp), %xmm2, %xmm1
+vmovlpd 16(%rsp), %xmm3, %xmm2
+vmovhpd 24(%rsp), %xmm4, %xmm3
+vmovlps %xmm0, (%rsp)
+vmovhps %xmm1, 8(%rsp)
+vmovlpd %xmm2, 16(%rsp)
+vmovhpd %xmm3, 24(%rsp)
+⸩,
+    ⸨prog|
+pmovmskb %xmm0, %eax
+pmovmskb %xmm1, %rax
+pmovmskbl %xmm2, %ebx
+pmovmskbq %xmm3, %rbx
+vpmovmskb %xmm0, %eax
+vpmovmskb %ymm1, %rax
+vpmovmskbl %ymm2, %ecx
+vpmovmskbq %xmm3, %rcx
+movmskps %xmm0, %eax
+movmskps %xmm1, %rax
+movmskpsl %xmm2, %edx
+movmskpsq %xmm3, %rdx
+vmovmskps %xmm0, %eax
+vmovmskps %ymm1, %rax
+vmovmskpsl %ymm2, %esi
+vmovmskpsq %xmm3, %rsi
+movmskpd %xmm0, %eax
+movmskpd %xmm1, %rax
+movmskpdl %xmm2, %edi
+movmskpdq %xmm3, %rdi
+vmovmskpd %xmm0, %eax
+vmovmskpd %ymm1, %rax
+vmovmskpdl %ymm2, %r8d
+vmovmskpdq %xmm3, %r8
+⸩,
+    ⸨prog|
+pextrb $1, %xmm0, %eax
+pextrb $2, %xmm0, %rax
+pextrb $3, %xmm0, (%rsp)
+pextrw $1, %xmm1, %eax
+pextrw $2, %xmm1, %rax
+pextrwl $3, %xmm1, %ebx
+pextrwq $4, %xmm1, %rbx
+pextrw $5, %xmm1, 2(%rsp)
+pextrd $1, %xmm2, %eax
+pextrd $2, %xmm2, 4(%rsp)
+pextrq $0, %xmm3, %rax
+pextrq $1, %xmm3, 8(%rsp)
+extractps $1, %xmm4, %eax
+extractps $2, %xmm4, %rax
+extractps $3, %xmm4, 12(%rsp)
+vpextrb $1, %xmm0, %eax
+vpextrb $2, %xmm0, %rax
+vpextrb $3, %xmm0, (%rsp)
+vpextrw $1, %xmm1, %eax
+vpextrw $2, %xmm1, %rax
+vpextrwl $3, %xmm1, %ebx
+vpextrwq $4, %xmm1, %rbx
+vpextrw $5, %xmm1, 2(%rsp)
+vpextrd $1, %xmm2, %eax
+vpextrd $2, %xmm2, 4(%rsp)
+vpextrq $0, %xmm3, %rax
+vpextrq $1, %xmm3, 8(%rsp)
+vextractps $1, %xmm4, %eax
+vextractps $2, %xmm4, %rax
+vextractps $3, %xmm4, 12(%rsp)
+⸩,
+    ⸨prog|
+pinsrb $1, %eax, %xmm0
+pinsrb $2, %rax, %xmm0
+pinsrb $3, (%rsp), %xmm0
+pinsrw $1, %eax, %xmm1
+pinsrw $2, %rax, %xmm1
+pinsrwl $3, %ebx, %xmm1
+pinsrwq $4, %rbx, %xmm1
+pinsrw $5, 2(%rsp), %xmm1
+pinsrd $1, %eax, %xmm2
+pinsrd $2, 4(%rsp), %xmm2
+pinsrq $0, %rax, %xmm3
+pinsrq $1, 8(%rsp), %xmm3
+vpinsrb $1, %eax, %xmm5, %xmm0
+vpinsrb $2, %rax, %xmm5, %xmm0
+vpinsrb $3, (%rsp), %xmm5, %xmm0
+vpinsrw $1, %eax, %xmm6, %xmm1
+vpinsrw $2, %rax, %xmm6, %xmm1
+vpinsrwl $3, %ebx, %xmm6, %xmm1
+vpinsrwq $4, %rbx, %xmm6, %xmm1
+vpinsrw $5, 2(%rsp), %xmm6, %xmm1
+vpinsrd $1, %eax, %xmm7, %xmm2
+vpinsrd $2, 4(%rsp), %xmm7, %xmm2
+vpinsrq $0, %rax, %xmm8, %xmm3
+vpinsrq $1, 8(%rsp), %xmm8, %xmm3
 ⸩
   ].allM agreesWithCombinatorParser
 
 /-- error: vmovd takes no two xmm operands -/
 #guard_msgs in
 #check ⸨prog| vmovd %xmm0, %xmm1 ⸩
+
+/-- error: movd takes no two xmm operands -/
+#guard_msgs in
+#check ⸨prog| movd %xmm0, %xmm1 ⸩
+
+/-- error: type error: w128 != w256 -/
+#guard_msgs in
+#check ⸨prog| pmovmskb %ymm0, %eax ⸩
+
+/-- error: sign-bit mask extraction does not support zmm registers -/
+#guard_msgs in
+#check ⸨prog| vpmovmskb %zmm0, %eax ⸩
+
+/-- error: expected 32- or 64-bit register, got w16 -/
+#guard_msgs in
+#check ⸨prog| pmovmskb %xmm0, %ax ⸩
+
+/-- error: width suffix not allowed with memory operand -/
+#guard_msgs in
+#check ⸨prog| pextrwl $1, %xmm0, (%rsp) ⸩
+
+/-- error: type error: w32 != w64 -/
+#guard_msgs in
+#check ⸨prog| pextrd $1, %xmm0, %rax ⸩
+
+/-- error: type error: w64 != w32 -/
+#guard_msgs in
+#check ⸨prog| pextrq $1, %xmm0, %eax ⸩
+
+/-- error: expected 32- or 64-bit register, got w8 -/
+#guard_msgs in
+#check ⸨prog| pinsrb $1, %al, %xmm0 ⸩
+
+/-- error: type error: w32 != w64 -/
+#guard_msgs in
+#check ⸨prog| pinsrd $1, %rax, %xmm0 ⸩
+
+/-- error: type error: w64 != w32 -/
+#guard_msgs in
+#check ⸨prog| pinsrq $1, %eax, %xmm0 ⸩
+
+/--
+info: ⸨prog|
+  movd %eax, %xmm0
+  movd %xmm0, 4(%rsp)
+  movq %rax, %xmm1
+  movq %xmm1, %xmm2
+  movq %xmm2, (%rsp)
+  movlps (%rsp), %xmm0
+  movhps 8(%rsp), %xmm1
+  movlpd 16(%rsp), %xmm2
+  movhpd 24(%rsp), %xmm3
+  movlps %xmm0, (%rsp)
+  movhps %xmm1, 8(%rsp)
+  movlpd %xmm2, 16(%rsp)
+  movhpd %xmm3, 24(%rsp)
+  vmovlps (%rsp), %xmm1, %xmm0
+  vmovhps 8(%rsp), %xmm2, %xmm1
+  vmovlpd 16(%rsp), %xmm3, %xmm2
+  vmovhpd 24(%rsp), %xmm4, %xmm3
+  vmovlps %xmm0, (%rsp)
+  vmovhps %xmm1, 8(%rsp)
+  vmovlpd %xmm2, 16(%rsp)
+  vmovhpd %xmm3, 24(%rsp)
+  pmovmskb %xmm0, %eax
+  vpmovmskb %ymm1, %rax
+  movmskps %xmm0, %ebx
+  vmovmskps %ymm1, %rbx
+  movmskpd %xmm0, %ecx
+  vmovmskpd %ymm1, %rcx
+  pextrb $1, %xmm0, %eax
+  pextrb $2, %xmm0, (%rsp)
+  pextrw $3, %xmm1, %rax
+  pextrw $4, %xmm1, 2(%rsp)
+  pextrd $1, %xmm2, %eax
+  pextrq $1, %xmm3, %rax
+  extractps $2, %xmm4, 4(%rsp)
+  vpextrb $1, %xmm0, %rax
+  vpextrw $3, %xmm1, %eax
+  vpextrd $1, %xmm2, 4(%rsp)
+  vpextrq $1, %xmm3, 8(%rsp)
+  vextractps $2, %xmm4, %rax
+  pinsrb $1, %eax, %xmm0
+  pinsrb $2, (%rsp), %xmm0
+  pinsrw $3, %rax, %xmm1
+  pinsrd $1, 4(%rsp), %xmm2
+  pinsrq $1, %rax, %xmm3
+  vpinsrb $1, (%rsp), %xmm5, %xmm0
+  vpinsrw $3, %ebx, %xmm6, %xmm1
+  vpinsrd $1, %eax, %xmm7, %xmm2
+  vpinsrq $1, 8(%rsp), %xmm8, %xmm3⸩ : List _root_.Directive
+-/
+#guard_msgs in
+#check ⸨prog|
+  movd %eax, %xmm0
+  movd %xmm0, 4(%rsp)
+  movq %rax, %xmm1
+  movq %xmm1, %xmm2
+  movq %xmm2, (%rsp)
+  movlps (%rsp), %xmm0
+  movhps 8(%rsp), %xmm1
+  movlpd 16(%rsp), %xmm2
+  movhpd 24(%rsp), %xmm3
+  movlps %xmm0, (%rsp)
+  movhps %xmm1, 8(%rsp)
+  movlpd %xmm2, 16(%rsp)
+  movhpd %xmm3, 24(%rsp)
+  vmovlps (%rsp), %xmm1, %xmm0
+  vmovhps 8(%rsp), %xmm2, %xmm1
+  vmovlpd 16(%rsp), %xmm3, %xmm2
+  vmovhpd 24(%rsp), %xmm4, %xmm3
+  vmovlps %xmm0, (%rsp)
+  vmovhps %xmm1, 8(%rsp)
+  vmovlpd %xmm2, 16(%rsp)
+  vmovhpd %xmm3, 24(%rsp)
+  pmovmskbl %xmm0, %eax
+  vpmovmskbq %ymm1, %rax
+  movmskpsl %xmm0, %ebx
+  vmovmskpsq %ymm1, %rbx
+  movmskpdl %xmm0, %ecx
+  vmovmskpdq %ymm1, %rcx
+  pextrb $1, %xmm0, %eax
+  pextrb $2, %xmm0, (%rsp)
+  pextrwq $3, %xmm1, %rax
+  pextrw $4, %xmm1, 2(%rsp)
+  pextrd $1, %xmm2, %eax
+  pextrq $1, %xmm3, %rax
+  extractps $2, %xmm4, 4(%rsp)
+  vpextrb $1, %xmm0, %rax
+  vpextrwl $3, %xmm1, %eax
+  vpextrd $1, %xmm2, 4(%rsp)
+  vpextrq $1, %xmm3, 8(%rsp)
+  vextractps $2, %xmm4, %rax
+  pinsrb $1, %eax, %xmm0
+  pinsrb $2, (%rsp), %xmm0
+  pinsrwq $3, %rax, %xmm1
+  pinsrd $1, 4(%rsp), %xmm2
+  pinsrq $1, %rax, %xmm3
+  vpinsrb $1, (%rsp), %xmm5, %xmm0
+  vpinsrwl $3, %ebx, %xmm6, %xmm1
+  vpinsrd $1, %eax, %xmm7, %xmm2
+  vpinsrq $1, 8(%rsp), %xmm8, %xmm3
+⸩
 
 /-- error: the implicit operand of sha256rnds2 is %xmm0 -/
 #guard_msgs in
@@ -1015,6 +1269,68 @@ info: ⸨prog|
 -/
 #guard_msgs in
 #check (⸨dir| addq $1, %rax ⸩ :: rest)
+
+section simd_gpr_antiquot
+
+variable (rm8 : RegOrMem .W8) (rm16 : RegOrMem .W16) (rm64 : RegOrMem .W64)
+  (r64 : Reg .W64) (v : AvxReg .W128)
+
+/--
+info: ⸨prog|
+  pextrb $1, %xmm0, ❰rm8❱
+  pextrb $2, %xmm0, ❰rm64❱
+  pinsrb $3, ❰rm8❱, %xmm0
+  vpinsrw $4, ❰rm16❱, %xmm1, %xmm0
+  extractps $1, %xmm0, ❰rm64❱
+  movq %❰r64❱, %xmm0
+  movq %xmm0, %❰r64❱
+  movd %eax, %❰v❱
+  movd %❰v❱, %eax⸩ : List _root_.Directive
+-/
+#guard_msgs in
+#check ⸨prog|
+  pextrb $1, %xmm0, ❰rm8❱
+  pextrb $2, %xmm0, ❰rm64❱
+  pinsrb $3, ❰rm8❱, %xmm0
+  vpinsrw $4, ❰rm16❱, %xmm1, %xmm0
+  extractps $1, %xmm0, ❰rm64❱
+  movq %❰r64❱, %xmm0
+  movq %xmm0, %❰r64❱
+  movd %eax, %❰v❱
+  movd %❰v❱, %eax
+⸩
+
+/-- error: expected w8, 32-, or 64-bit operand, got w16 -/
+#guard_msgs in
+#check ⸨prog| pextrb $1, %xmm0, ❰rm16❱ ⸩
+
+/-- error: expected w16, 32-, or 64-bit operand, got w8 -/
+#guard_msgs in
+#check ⸨prog| pinsrw $1, ❰rm8❱, %xmm0 ⸩
+
+-- Invalid open operand width falls back rather than producing ill-typed syntax.
+/-- info: avx Width.W64 AvxWidth.W128 (AvxOperation.pextrb Width.W16 rm16 (⸨reg| %xmm0 ⸩) (⸨const| 1 ⸩)) : Instr -/
+#guard_msgs in
+#check (Instr.avx .W64 .W128 (.pextrb .W16 rm16 (.xmm .mm0) (.int64 1)) : Instr)
+
+-- Legacy `movq` with an open `AvxReg` falls back rather than colliding with GPR `movq`.
+/-- info: avx Width.W64 AvxWidth.W128 (AvxOperation.movqReg v (⸨reg| %xmm0 ⸩)) : Instr -/
+#guard_msgs in
+#check (Instr.avx .W64 .W128 (.movqReg v (.xmm .mm0)) : Instr)
+
+/-- info: avx Width.W64 AvxWidth.W128 (AvxOperation.movqReg (⸨reg| %xmm0 ⸩) v) : Instr -/
+#guard_msgs in
+#check (Instr.avx .W64 .W128 (.movqReg (.xmm .mm0) v) : Instr)
+
+/-- info: avx Width.W64 AvxWidth.W128 (AvxOperation.movOut Width.W64 (↑rax) v) : Instr -/
+#guard_msgs in
+#check (Instr.avx .W64 .W128 (.movOut .W64 (.reg .rax) v) : Instr)
+
+/-- info: avx Width.W64 AvxWidth.W128 (AvxOperation.movIn Width.W64 v ↑rax) : Instr -/
+#guard_msgs in
+#check (Instr.avx .W64 .W128 (.movIn .W64 v (.reg .rax)) : Instr)
+
+end simd_gpr_antiquot
 
 end sse_and_vex
 

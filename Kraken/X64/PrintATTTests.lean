@@ -74,6 +74,37 @@ def corpus : List String := [
   "vmovd %eax, %xmm4", "vmovd 4(%rsp), %xmm5", "vmovd %xmm6, %r9d", "vmovd %xmm7, (%rsp)",
   "vmovq %rax, %xmm8", "vmovq 8(%rsp), %xmm9", "vmovq %xmm10, %rbx", "vmovq %xmm11, (%rsp)",
   "vmovq %xmm12, %xmm13", "vzeroupper",
+  -- SIMD <-> GPR and half-XMM transfers
+  "movd %eax, %xmm0", "movd 4(%rsp), %xmm1", "movd %xmm2, %r9d", "movd %xmm3, (%rsp)",
+  "movq %rax, %xmm4", "movq 8(%rsp), %xmm5", "movq %xmm6, %rbx", "movq %xmm7, (%rsp)",
+  "movq %xmm8, %xmm9",
+  "movlps (%rsp), %xmm0", "movhps 8(%rsp), %xmm1", "movlpd 16(%rsp), %xmm2", "movhpd 24(%rsp), %xmm3",
+  "movlps %xmm0, (%rsp)", "movhps %xmm1, 8(%rsp)", "movlpd %xmm2, 16(%rsp)", "movhpd %xmm3, 24(%rsp)",
+  "vmovlps (%rsp), %xmm1, %xmm0", "vmovhps 8(%rsp), %xmm2, %xmm1",
+  "vmovlpd 16(%rsp), %xmm3, %xmm2", "vmovhpd 24(%rsp), %xmm4, %xmm3",
+  "vmovlps %xmm0, (%rsp)", "vmovhps %xmm1, 8(%rsp)", "vmovlpd %xmm2, 16(%rsp)", "vmovhpd %xmm3, 24(%rsp)",
+  "movlps (%esp), %xmm0", "vmovhpd 8(%eax), %xmm1, %xmm2",
+  "pmovmskb %xmm0, %eax", "pmovmskb %xmm1, %rax", "vpmovmskb %xmm0, %eax", "vpmovmskb %ymm1, %rax",
+  "movmskps %xmm0, %eax", "movmskps %xmm1, %rax", "vmovmskps %xmm0, %eax", "vmovmskps %ymm1, %rax",
+  "movmskpd %xmm0, %eax", "movmskpd %xmm1, %rax", "vmovmskpd %xmm0, %eax", "vmovmskpd %ymm1, %rax",
+  "pextrb $1, %xmm0, %eax", "pextrb $2, %xmm0, %rax", "pextrb $3, %xmm0, (%rsp)",
+  "pextrw $1, %xmm1, %eax", "pextrw $2, %xmm1, %rax", "pextrw $3, %xmm1, 2(%rsp)",
+  "pextrd $1, %xmm2, %eax", "pextrd $2, %xmm2, 4(%rsp)",
+  "pextrq $0, %xmm3, %rax", "pextrq $1, %xmm3, 8(%rsp)",
+  "extractps $1, %xmm4, %eax", "extractps $2, %xmm4, %rax", "extractps $3, %xmm4, (%esp)",
+  "vpextrb $1, %xmm0, %eax", "vpextrb $2, %xmm0, %rax", "vpextrb $3, %xmm0, (%rsp)",
+  "vpextrw $1, %xmm1, %eax", "vpextrw $2, %xmm1, %rax", "vpextrw $3, %xmm1, 2(%rsp)",
+  "vpextrd $1, %xmm2, %eax", "vpextrd $2, %xmm2, 4(%rsp)",
+  "vpextrq $0, %xmm3, %rax", "vpextrq $1, %xmm3, 8(%rsp)",
+  "vextractps $1, %xmm4, %eax", "vextractps $2, %xmm4, %rax", "vextractps $3, %xmm4, (%rsp)",
+  "pinsrb $1, %eax, %xmm0", "pinsrb $2, %rax, %xmm0", "pinsrb $3, (%rsp), %xmm0",
+  "pinsrw $1, %eax, %xmm1", "pinsrw $2, %rax, %xmm1", "pinsrw $3, 2(%rsp), %xmm1",
+  "pinsrd $1, %eax, %xmm2", "pinsrd $2, 4(%rsp), %xmm2",
+  "pinsrq $0, %rax, %xmm3", "pinsrq $1, 8(%rsp), %xmm3",
+  "vpinsrb $1, %eax, %xmm5, %xmm0", "vpinsrb $2, %rax, %xmm5, %xmm0", "vpinsrb $3, (%rsp), %xmm5, %xmm0",
+  "vpinsrw $1, %eax, %xmm6, %xmm1", "vpinsrw $2, %rax, %xmm6, %xmm1", "vpinsrw $3, 2(%rsp), %xmm6, %xmm1",
+  "vpinsrd $1, %eax, %xmm7, %xmm2", "vpinsrd $2, 4(%rsp), %xmm7, %xmm2",
+  "vpinsrq $0, %rax, %xmm8, %xmm3", "vpinsrq $1, 8(%rsp), %xmm8, %xmm3",
   "sha256rnds2 %xmm0, %xmm2, %xmm1", "sha256rnds2 (%rax), %xmm3", "sha256rnds2 %xmm0, %xmm4", "sha256msg1 %xmm4, %xmm5",
   "sha256msg2 16(%rsp), %xmm6",
   "vmovdqu32 (%rsp), %zmm0", "vmovdqa32 %zmm1, 64(%rsp)", "vpaddd %zmm2, %zmm3, %zmm4",
@@ -112,7 +143,13 @@ run_meta do
     .word 8 (.sub (.label "b") (.label "a"))] == ".byte a\n.short a\n.long 3\n.quad b-a"
 
 run_meta do
-  assert! ← ["cmove %ax, %bx", "cmovzl %eax, %ebx", "cmovnew %ax, %bx", "cmovnel %eax, %ebx", "cmovneq %rax, %rbx"].allM roundtrips
+  assert! ← ["cmove %ax, %bx", "cmovzl %eax, %ebx", "cmovnew %ax, %bx", "cmovnel %eax, %ebx", "cmovneq %rax, %rbx",
+    "pmovmskbl %xmm0, %eax", "pmovmskbq %xmm0, %rax", "vpmovmskbl %ymm0, %eax", "vpmovmskbq %ymm0, %rax",
+    "movmskpsl %xmm0, %eax", "movmskpsq %xmm0, %rax", "vmovmskpsl %ymm0, %eax", "vmovmskpsq %ymm0, %rax",
+    "movmskpdl %xmm0, %eax", "movmskpdq %xmm0, %rax", "vmovmskpdl %ymm0, %eax", "vmovmskpdq %ymm0, %rax",
+    "pextrwl $1, %xmm0, %eax", "pextrwq $1, %xmm0, %rax", "vpextrwl $1, %xmm0, %eax", "vpextrwq $1, %xmm0, %rax",
+    "pinsrwl $1, %eax, %xmm0", "pinsrwq $1, %rax, %xmm0", "vpinsrwl $1, %eax, %xmm1, %xmm0", "vpinsrwq $1, %rax, %xmm1, %xmm0"
+  ].allM roundtrips
 
 -- Printed form is canonical AT&T.
 run_meta do
