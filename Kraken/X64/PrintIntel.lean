@@ -210,7 +210,10 @@ instance : ToString FmaShape where toString
 /-- The mnemonic of a move between a vector register and 32 or 64 bits elsewhere. -/
 def vmovName (n : Width) : String := if n == .W32 then "vmovd" else "vmovq"
 
-def AvxOperation.toStr {w} (op : AvxOperation w) (addr_w : Width := .W64) : String := match op with
+def AvxOperation.toStr {w} (op : AvxOperation w) (addr_w : Width := .W64) : String :=
+  let halfStr (rm : AvxRegOrMem .W128) :=
+    if w == .W128 then rm.toStrScalar .W64 addr_w else rm.toStr addr_w
+  match op with
   | .movups dst src => s!"movups {dst.toStr addr_w}, {src.toStr addr_w}"
   | .vmovups dst src => s!"vmovups {dst.toStr addr_w}, {src.toStr addr_w}"
   | .movaps dst src => s!"movaps {dst.toStr addr_w}, {src.toStr addr_w}"
@@ -243,6 +246,48 @@ def AvxOperation.toStr {w} (op : AvxOperation w) (addr_w : Width := .W64) : Stri
       | .sd => src3.toStrScalar .W64 addr_w
       | .ps | .pd => src3.toStr addr_w
     s!"v{kind}{order}{shape} {dst}, {src2}, {s3}"
+  | .cvtss2sd dst src => s!"cvtss2sd {dst}, {src.toStrScalar .W32 addr_w}"
+  | .cvtsd2ss dst src => s!"cvtsd2ss {dst}, {src.toStrScalar .W64 addr_w}"
+  | .vcvtss2sd dst src1 src2 => s!"vcvtss2sd {dst}, {src1}, {src2.toStrScalar .W32 addr_w}"
+  | .vcvtsd2ss dst src1 src2 => s!"vcvtsd2ss {dst}, {src1}, {src2.toStrScalar .W64 addr_w}"
+  | .cvtdq2ps dst src => s!"cvtdq2ps {dst}, {src.toStr addr_w}"
+  | .cvtps2dq dst src => s!"cvtps2dq {dst}, {src.toStr addr_w}"
+  | .cvttps2dq dst src => s!"cvttps2dq {dst}, {src.toStr addr_w}"
+  | .vcvtdq2ps dst src => s!"vcvtdq2ps {dst}, {src.toStr addr_w}"
+  | .vcvtps2dq dst src => s!"vcvtps2dq {dst}, {src.toStr addr_w}"
+  | .vcvttps2dq dst src => s!"vcvttps2dq {dst}, {src.toStr addr_w}"
+  | .cvtdq2pd dst src => s!"cvtdq2pd {dst}, {src.toStrScalar .W64 addr_w}"
+  | .cvtps2pd dst src => s!"cvtps2pd {dst}, {src.toStrScalar .W64 addr_w}"
+  | .vcvtdq2pd dst src => s!"vcvtdq2pd {dst}, {halfStr src}"
+  | .vcvtps2pd dst src => s!"vcvtps2pd {dst}, {halfStr src}"
+  | .cvtpd2ps dst src => s!"cvtpd2ps {dst}, {src.toStr addr_w}"
+  | .cvtpd2dq dst src => s!"cvtpd2dq {dst}, {src.toStr addr_w}"
+  | .cvttpd2dq dst src => s!"cvttpd2dq {dst}, {src.toStr addr_w}"
+  | .vcvtpd2ps dst src => s!"vcvtpd2ps {dst}, {src.toStr addr_w}"
+  | .vcvtpd2dq dst src => s!"vcvtpd2dq {dst}, {src.toStr addr_w}"
+  | .vcvttpd2dq dst src => s!"vcvttpd2dq {dst}, {src.toStr addr_w}"
+  | .cvtss2si _ dst src => s!"cvtss2si {dst}, {src.toStrScalar .W32 addr_w}"
+  | .cvttss2si _ dst src => s!"cvttss2si {dst}, {src.toStrScalar .W32 addr_w}"
+  | .cvtsd2si _ dst src => s!"cvtsd2si {dst}, {src.toStrScalar .W64 addr_w}"
+  | .cvttsd2si _ dst src => s!"cvttsd2si {dst}, {src.toStrScalar .W64 addr_w}"
+  | .vcvtss2si _ dst src => s!"vcvtss2si {dst}, {src.toStrScalar .W32 addr_w}"
+  | .vcvttss2si _ dst src => s!"vcvttss2si {dst}, {src.toStrScalar .W32 addr_w}"
+  | .vcvtsd2si _ dst src => s!"vcvtsd2si {dst}, {src.toStrScalar .W64 addr_w}"
+  | .vcvttsd2si _ dst src => s!"vcvttsd2si {dst}, {src.toStrScalar .W64 addr_w}"
+  | .cvtsi2ss _ dst src => s!"cvtsi2ss {dst}, {src.toStr addr_w}"
+  | .cvtsi2sd _ dst src => s!"cvtsi2sd {dst}, {src.toStr addr_w}"
+  | .vcvtsi2ss _ dst src1 src2 => s!"vcvtsi2ss {dst}, {src1}, {src2.toStr addr_w}"
+  | .vcvtsi2sd _ dst src1 src2 => s!"vcvtsi2sd {dst}, {src1}, {src2.toStr addr_w}"
+  | .vcvtph2ps dst src => s!"vcvtph2ps {dst}, {halfStr src}"
+  | .vcvtps2ph dst src imm => s!"vcvtps2ph {halfStr dst}, {src}, {imm}"
+  | .roundps dst src imm => s!"roundps {dst}, {src.toStr addr_w}, {imm}"
+  | .roundpd dst src imm => s!"roundpd {dst}, {src.toStr addr_w}, {imm}"
+  | .roundss dst src imm => s!"roundss {dst}, {src.toStrScalar .W32 addr_w}, {imm}"
+  | .roundsd dst src imm => s!"roundsd {dst}, {src.toStrScalar .W64 addr_w}, {imm}"
+  | .vroundps dst src imm => s!"vroundps {dst}, {src.toStr addr_w}, {imm}"
+  | .vroundpd dst src imm => s!"vroundpd {dst}, {src.toStr addr_w}, {imm}"
+  | .vroundss dst src1 src2 imm => s!"vroundss {dst}, {src1}, {src2.toStrScalar .W32 addr_w}, {imm}"
+  | .vroundsd dst src1 src2 imm => s!"vroundsd {dst}, {src1}, {src2.toStrScalar .W64 addr_w}, {imm}"
 instance {w} : ToString (Operation w) where toString op := op.toStr
 
 instance : ToString Instr where

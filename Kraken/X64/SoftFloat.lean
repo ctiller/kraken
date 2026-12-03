@@ -1,9 +1,23 @@
 module
 
 /-! Exact IEEE-754 binary arithmetic on bit patterns for operations Lean's `Float` cannot express
-with a single rounding (currently fused multiply-add, round-to-nearest-even). -/
+accurately (fused multiply-add, conversions, integer rounding, and binary16). -/
 
 @[expose] public section
+
+/-- IEEE-754 rounding modes for x86 rounding and conversion instructions. -/
+inductive RoundMode | nearestEven | floor | ceil | trunc
+  deriving Repr, BEq, DecidableEq
+
+/-- Decodes `imm8[2:0]` for `ROUND*` and `VCVTPS2PH`: `imm8[2] = 1` selects `MXCSR.RC` (modeled
+as round-to-nearest-even); otherwise `imm8[1:0]` selects RNE/floor/ceil/trunc. -/
+def RoundMode.ofImm (imm : BitVec 8) : RoundMode :=
+  if imm.getLsbD 2 then .nearestEven
+  else match (imm &&& 3#8).toNat with
+    | 0 => .nearestEven
+    | 1 => .floor
+    | 2 => .ceil
+    | _ => .trunc
 
 /-- An IEEE-754 binary format with `e` exponent bits and `m` explicit fraction bits. -/
 structure FpFmt where
@@ -12,6 +26,7 @@ structure FpFmt where
 
 namespace FpFmt
 
+def f16 : FpFmt := ⟨5, 10⟩
 def f32 : FpFmt := ⟨8, 23⟩
 def f64 : FpFmt := ⟨11, 52⟩
 
@@ -47,22 +62,80 @@ def decode (f : FpFmt) (x : BitVec f.bits) : Bool × Nat × Int :=
   if f.expField x = 0 then (x.msb, m, 1 - f.bias - f.m)
   else (x.msb, m + 2 ^ f.m, f.expField x - f.bias - f.m)
 
-/-- `v / 2^s` rounded to nearest, ties to even. -/
-def roundShift (v s : Nat) : Nat :=
+/-- `v / 2^s` rounded under `rm` for a value with sign `sign`. -/
+def roundShift (sign : Bool) (v s : Nat) (rm : RoundMode := .nearestEven) : Nat :=
   let pow := 2 ^ s
   let (r, rem) := (v / pow, v % pow)
-  if 2 * rem > pow || (2 * rem = pow && r % 2 = 1) then r + 1 else r
+  let inc := match rm with
+    | .nearestEven => 2 * rem > pow || (2 * rem = pow && r % 2 = 1)
+    | .floor => rem > 0 && sign
+    | .ceil => rem > 0 && !sign
+    | .trunc => false
+  if inc then r + 1 else r
 
-/-- Rounds nonzero `(-1)^sign * v * 2^e` to nearest-even in format `f`. -/
-def round (f : FpFmt) (sign : Bool) (v : Nat) (e : Int) : BitVec f.bits :=
+/-- Rounds nonzero `(-1)^sign * v * 2^e` under `rm` in format `f`. -/
+def round (f : FpFmt) (sign : Bool) (v : Nat) (e : Int) (rm : RoundMode := .nearestEven) : BitVec f.bits :=
   let emin := 1 - f.bias - f.m
   let q := max (e + Nat.log2 v - f.m) emin
   let s := (q - e).toNat
-  let r := roundShift (v * 2 ^ (e - q + s).toNat) s
+  let r := roundShift sign (v * 2 ^ (e - q + s).toNat) s rm
   let (r, q) := if r = 2 ^ (f.m + 1) then (r / 2, q + 1) else (r, q)
   let biased := if r ≥ 2 ^ f.m then q - emin + 1 else 0
-  if biased ≥ 2 ^ f.e - 1 then f.inf sign
+  if biased ≥ 2 ^ f.e - 1 then
+    match rm with
+    | .trunc => f.pack sign (2 ^ f.e - 2) (2 ^ f.m - 1)
+    | .floor => if !sign then f.pack sign (2 ^ f.e - 2) (2 ^ f.m - 1) else f.inf sign
+    | .ceil => if sign then f.pack sign (2 ^ f.e - 2) (2 ^ f.m - 1) else f.inf sign
+    | .nearestEven => f.inf sign
   else f.pack sign biased.toNat (r % 2 ^ f.m)
+
+/-- Converts `x` from `src` to `dst` under `rm`, quieting NaNs with sign and shifted payload preserved. -/
+def convert (src dst : FpFmt) (rm : RoundMode := .nearestEven) (x : BitVec src.bits) : BitVec dst.bits :=
+  let sign := x.msb
+  if src.isNaN x then
+    let payload := x.extractLsb' 0 src.m
+    let dstPayload :=
+      if dst.m ≥ src.m then (payload.zeroExtend dst.m) <<< (dst.m - src.m)
+      else (payload >>> (src.m - dst.m)).truncate dst.m
+    dst.quiet (dst.inf sign ||| dstPayload.zeroExtend dst.bits)
+  else if src.isInf x then dst.inf sign
+  else
+    let (s, v, e) := src.decode x
+    if v == 0 then dst.zero sign
+    else dst.round s v e rm
+
+/-- Converts `x` to a signed `w`-bit integer under `rm`; returns integer indefinite (`1 <<< (w - 1)`)
+on NaN, infinity, or out-of-range result after rounding. -/
+def toInt (f : FpFmt) (w : Nat) (rm : RoundMode) (x : BitVec f.bits) : BitVec w :=
+  let indefinite : BitVec w := .twoPow w (w - 1)
+  if f.isNaN x || f.isInf x then indefinite
+  else
+    let (sign, v, e) := f.decode x
+    if v == 0 then 0
+    else if e ≥ (w : Int) then indefinite
+    else
+      let q := if e ≥ 0 then v * 2 ^ e.toNat else roundShift sign v (-e).toNat rm
+      let res : Int := if sign then -(q : Int) else q
+      if res < -(2 ^ (w - 1) : Int) || res ≥ 2 ^ (w - 1) then indefinite
+      else .ofInt w res
+
+/-- Converts a signed `w`-bit integer to format `f` with round-to-nearest-even. -/
+def ofInt (f : FpFmt) (w : Nat) (x : BitVec w) : BitVec f.bits :=
+  let i := x.toInt
+  if i = 0 then 0 else f.round (i < 0) i.natAbs 0
+
+/-- Rounds `x` to an integral floating-point value in format `f` under `rm`, preserving sign of zero
+and quieting NaNs with payload preserved. -/
+def roundInt (f : FpFmt) (rm : RoundMode) (x : BitVec f.bits) : BitVec f.bits :=
+  if f.isNaN x then f.quiet x
+  else if f.isInf x then x
+  else
+    let (sign, v, e) := f.decode x
+    if e ≥ 0 || v == 0 then x
+    else
+      let r := roundShift sign v (-e).toNat rm
+      if r == 0 then f.zero sign
+      else f.round sign r 0 rm
 
 /-- Computes `±(a * b) ± c` with a single round-to-nearest-even (`negP`/`negC` negate product/addend).
 Intel SDM FMA3 NaN priority: the first NaN among `(a, b, c)` propagates quieted with its original

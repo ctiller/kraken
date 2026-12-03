@@ -826,6 +826,84 @@ private def evalFmaShape? (e : Expr) : Option FmaShape :=
   | FmaShape.sd => some .sd
   | _           => none
 
+private def delabAvxCvtOp (op : TSyntax `x64_avx_cvt_op) (aw : Width) (w? : Option AvxWidth)
+    (only128 no512 : Bool := false) : X64DelabM (TSyntax `x64_instr) := do
+  if only128 then unless w? == some .W128 do failure
+  if no512 then if w? == some .W512 then failure
+  let dst ← withNaryArg 1 delabAvxReg
+  let src ← withNaryArg 2 (delabAvxRegOrMem aw)
+  `(x64_instr| $op:x64_avx_cvt_op $src:x64_avx_operand, $dst:x64_avx_reg)
+
+private def delabAvxNarrowOp (stem : String) (aw : Width) (w? : Option AvxWidth) :
+    X64DelabM (TSyntax `x64_instr) := do
+  if w? == some .W512 then failure
+  let dst ← withNaryArg 1 delabAvxReg
+  let src ← withNaryArg 2 (delabAvxRegOrMem aw)
+  let sfx ← if avxOperandDeterminesWidth src then pure ""
+    else match w? with | some .W128 => pure "x" | some .W256 => pure "y" | _ => failure
+  let op := mkSuffixed `x64_avx_narrow_op stem sfx
+  `(x64_instr| $op:x64_avx_narrow_op $src:x64_avx_operand, $dst:x64_avx_reg)
+
+private def delabAvxCvt3Op (op : TSyntax `x64_avx_cvt3_op) (aw : Width) (w? : Option AvxWidth) :
+    X64DelabM (TSyntax `x64_instr) := do
+  unless w? == some .W128 do failure
+  let dst ← withNaryArg 1 delabAvxReg
+  let src1 ← withNaryArg 2 delabAvxReg
+  let src2 ← withNaryArg 3 (delabAvxRegOrMem aw)
+  `(x64_instr| $op:x64_avx_cvt3_op $src2:x64_avx_operand, $src1:x64_avx_reg, $dst:x64_avx_reg)
+
+private def delabCvt2SiOp (stem : String) (aw : Width) (w? : Option AvxWidth) (gwExpr : Expr) :
+    X64DelabM (TSyntax `x64_instr) := do
+  unless w? == some .W128 do failure
+  if evalWidth? gwExpr matches some .W8 | some .W16 then failure
+  let op := mkSuffixed `x64_cvt2si_op stem ""
+  let dst ← withNaryArg 2 delabReg
+  let src ← withNaryArg 3 (delabAvxRegOrMem aw)
+  `(x64_instr| $op:x64_cvt2si_op $src:x64_avx_operand, $dst:x64_reg)
+
+private def delabCvtSi2SOp (stem : String) (aw : Width) (w? : Option AvxWidth) (gwExpr : Expr) :
+    X64DelabM (TSyntax `x64_instr) := do
+  unless w? == some .W128 do failure
+  let gw? := evalWidth? gwExpr
+  if gw? matches some .W8 | some .W16 then failure
+  let dst ← withNaryArg 2 delabAvxReg
+  let src ← withNaryArg 3 (delabRegOrMemOperand aw)
+  let sfx ← if operandDeterminesWidth src then pure ""
+    else match gw? with | some .W32 => pure "l" | some .W64 => pure "q" | _ => failure
+  let op := mkSuffixed `x64_cvtsi2s_op stem sfx
+  `(x64_instr| $op:x64_cvtsi2s_op $src:x64_operand, $dst:x64_avx_reg)
+
+private def delabVCvtSi2SOp (stem : String) (aw : Width) (w? : Option AvxWidth) (gwExpr : Expr) :
+    X64DelabM (TSyntax `x64_instr) := do
+  unless w? == some .W128 do failure
+  let gw? := evalWidth? gwExpr
+  if gw? matches some .W8 | some .W16 then failure
+  let dst ← withNaryArg 2 delabAvxReg
+  let src1 ← withNaryArg 3 delabAvxReg
+  let src2 ← withNaryArg 4 (delabRegOrMemOperand aw)
+  let sfx ← if operandDeterminesWidth src2 then pure ""
+    else match gw? with | some .W32 => pure "l" | some .W64 => pure "q" | _ => failure
+  let op := mkSuffixed `x64_vcvtsi2s_op stem sfx
+  `(x64_instr| $op:x64_vcvtsi2s_op $src2:x64_operand, $src1:x64_avx_reg, $dst:x64_avx_reg)
+
+private def delabRoundOp (op : TSyntax `x64_round_op) (aw : Width) (w? : Option AvxWidth)
+    (only128 : Bool) : X64DelabM (TSyntax `x64_instr) := do
+  if only128 then unless w? == some .W128 do failure
+  else if w? == some .W512 then failure
+  let dst ← withNaryArg 1 delabAvxReg
+  let src ← withNaryArg 2 (delabAvxRegOrMem aw)
+  let imm := mkImm (← withNaryArg 3 delabConstExpr)
+  `(x64_instr| $op:x64_round_op $imm:x64_imm, $src:x64_avx_operand, $dst:x64_avx_reg)
+
+private def delabVRoundScalarOp (op : TSyntax `x64_vround_scalar_op) (aw : Width)
+    (w? : Option AvxWidth) : X64DelabM (TSyntax `x64_instr) := do
+  unless w? == some .W128 do failure
+  let dst ← withNaryArg 1 delabAvxReg
+  let src1 ← withNaryArg 2 delabAvxReg
+  let src2 ← withNaryArg 3 (delabAvxRegOrMem aw)
+  let imm := mkImm (← withNaryArg 4 delabConstExpr)
+  `(x64_instr| $op:x64_vround_scalar_op $imm:x64_imm, $src2:x64_avx_operand, $src1:x64_avx_reg, $dst:x64_avx_reg)
+
 /-- Delaborate an `AvxOperation w` inside `Instr.avx aw w op` into an `x64_instr`. -/
 private def delabAvxOperation (aw : Width) (w? : Option AvxWidth) : X64DelabM (TSyntax `x64_instr) := do
   match_expr ← getExpr with
@@ -905,6 +983,53 @@ private def delabAvxOperation (aw : Width) (w? : Option AvxWidth) : X64DelabM (T
     let src2 ← withNaryArg 5 delabAvxReg
     let src3 ← withNaryArg 6 (delabAvxRegOrMem aw)
     `(x64_instr| $op:x64_fma_op $src3:x64_avx_operand, $src2:x64_avx_reg, $dst:x64_avx_reg)
+  | AvxOperation.cvtss2sd   _ _ _ => delabAvxCvtOp (← `(x64_avx_cvt_op| cvtss2sd))   aw w? (only128 := true)
+  | AvxOperation.cvtsd2ss   _ _ _ => delabAvxCvtOp (← `(x64_avx_cvt_op| cvtsd2ss))   aw w? (only128 := true)
+  | AvxOperation.vcvtss2sd  _ _ _ _ => delabAvxCvt3Op (← `(x64_avx_cvt3_op| vcvtss2sd)) aw w?
+  | AvxOperation.vcvtsd2ss  _ _ _ _ => delabAvxCvt3Op (← `(x64_avx_cvt3_op| vcvtsd2ss)) aw w?
+  | AvxOperation.cvtdq2ps   _ _ _ => delabAvxCvtOp (← `(x64_avx_cvt_op| cvtdq2ps))   aw w? (only128 := true)
+  | AvxOperation.cvtps2dq   _ _ _ => delabAvxCvtOp (← `(x64_avx_cvt_op| cvtps2dq))   aw w? (only128 := true)
+  | AvxOperation.cvttps2dq  _ _ _ => delabAvxCvtOp (← `(x64_avx_cvt_op| cvttps2dq))  aw w? (only128 := true)
+  | AvxOperation.vcvtdq2ps  _ _ _ => delabAvxCvtOp (← `(x64_avx_cvt_op| vcvtdq2ps))  aw w?
+  | AvxOperation.vcvtps2dq  _ _ _ => delabAvxCvtOp (← `(x64_avx_cvt_op| vcvtps2dq))  aw w?
+  | AvxOperation.vcvttps2dq _ _ _ => delabAvxCvtOp (← `(x64_avx_cvt_op| vcvttps2dq)) aw w?
+  | AvxOperation.cvtdq2pd   _ _ _ => delabAvxCvtOp (← `(x64_avx_cvt_op| cvtdq2pd))   aw w? (only128 := true)
+  | AvxOperation.cvtps2pd   _ _ _ => delabAvxCvtOp (← `(x64_avx_cvt_op| cvtps2pd))   aw w? (only128 := true)
+  | AvxOperation.vcvtdq2pd  _ _ _ => delabAvxCvtOp (← `(x64_avx_cvt_op| vcvtdq2pd))  aw w? (no512 := true)
+  | AvxOperation.vcvtps2pd  _ _ _ => delabAvxCvtOp (← `(x64_avx_cvt_op| vcvtps2pd))  aw w? (no512 := true)
+  | AvxOperation.cvtpd2ps   _ _ _ => delabAvxCvtOp (← `(x64_avx_cvt_op| cvtpd2ps))   aw w? (only128 := true)
+  | AvxOperation.cvtpd2dq   _ _ _ => delabAvxCvtOp (← `(x64_avx_cvt_op| cvtpd2dq))   aw w? (only128 := true)
+  | AvxOperation.cvttpd2dq  _ _ _ => delabAvxCvtOp (← `(x64_avx_cvt_op| cvttpd2dq))  aw w? (only128 := true)
+  | AvxOperation.vcvtpd2ps  _ _ _ => delabAvxNarrowOp "vcvtpd2ps"  aw w?
+  | AvxOperation.vcvtpd2dq  _ _ _ => delabAvxNarrowOp "vcvtpd2dq"  aw w?
+  | AvxOperation.vcvttpd2dq _ _ _ => delabAvxNarrowOp "vcvttpd2dq" aw w?
+  | AvxOperation.cvtss2si   _ gwExpr _ _ => delabCvt2SiOp "cvtss2si"   aw w? gwExpr
+  | AvxOperation.cvttss2si  _ gwExpr _ _ => delabCvt2SiOp "cvttss2si"  aw w? gwExpr
+  | AvxOperation.cvtsd2si   _ gwExpr _ _ => delabCvt2SiOp "cvtsd2si"   aw w? gwExpr
+  | AvxOperation.cvttsd2si  _ gwExpr _ _ => delabCvt2SiOp "cvttsd2si"  aw w? gwExpr
+  | AvxOperation.vcvtss2si  _ gwExpr _ _ => delabCvt2SiOp "vcvtss2si"  aw w? gwExpr
+  | AvxOperation.vcvttss2si _ gwExpr _ _ => delabCvt2SiOp "vcvttss2si" aw w? gwExpr
+  | AvxOperation.vcvtsd2si  _ gwExpr _ _ => delabCvt2SiOp "vcvtsd2si"  aw w? gwExpr
+  | AvxOperation.vcvttsd2si _ gwExpr _ _ => delabCvt2SiOp "vcvttsd2si" aw w? gwExpr
+  | AvxOperation.cvtsi2ss   _ gwExpr _ _ => delabCvtSi2SOp "cvtsi2ss"  aw w? gwExpr
+  | AvxOperation.cvtsi2sd   _ gwExpr _ _ => delabCvtSi2SOp "cvtsi2sd"  aw w? gwExpr
+  | AvxOperation.vcvtsi2ss  _ gwExpr _ _ _ => delabVCvtSi2SOp "vcvtsi2ss" aw w? gwExpr
+  | AvxOperation.vcvtsi2sd  _ gwExpr _ _ _ => delabVCvtSi2SOp "vcvtsi2sd" aw w? gwExpr
+  | AvxOperation.vcvtph2ps  _ _ _ => delabAvxCvtOp (← `(x64_avx_cvt_op| vcvtph2ps)) aw w? (no512 := true)
+  | AvxOperation.vcvtps2ph  _ _ _ _ =>
+    if w? == some .W512 then failure
+    let dst ← withNaryArg 1 (delabAvxRegOrMem aw)
+    let src ← withNaryArg 2 delabAvxReg
+    let imm := mkImm (← withNaryArg 3 delabConstExpr)
+    `(x64_instr| vcvtps2ph $imm:x64_imm, $src:x64_avx_reg, $dst:x64_avx_operand)
+  | AvxOperation.roundps  _ _ _ _ => delabRoundOp (← `(x64_round_op| roundps))  aw w? true
+  | AvxOperation.roundpd  _ _ _ _ => delabRoundOp (← `(x64_round_op| roundpd))  aw w? true
+  | AvxOperation.roundss  _ _ _ _ => delabRoundOp (← `(x64_round_op| roundss))  aw w? true
+  | AvxOperation.roundsd  _ _ _ _ => delabRoundOp (← `(x64_round_op| roundsd))  aw w? true
+  | AvxOperation.vroundps _ _ _ _ => delabRoundOp (← `(x64_round_op| vroundps)) aw w? false
+  | AvxOperation.vroundpd _ _ _ _ => delabRoundOp (← `(x64_round_op| vroundpd)) aw w? false
+  | AvxOperation.vroundss _ _ _ _ _ => delabVRoundScalarOp (← `(x64_vround_scalar_op| vroundss)) aw w?
+  | AvxOperation.vroundsd _ _ _ _ _ => delabVRoundScalarOp (← `(x64_vround_scalar_op| vroundsd)) aw w?
   | _ => failure
 
 /-- Delaborate an `Instr` into an `x64_instr`. Fails for open or non-canonical instructions so the enclosing

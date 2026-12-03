@@ -136,3 +136,107 @@ private def fmaMem (addr : AddrExpr := ⟨some (.reg .rax), none, .int64 0⟩) {
   accessChecks (AvxOperation.interp (w := .W512)
     (.fma .fmadd .o231 .ps (.zmm .mm0) (.zmm .mm1) fmaMem) ⟨0, 5⟩ sRax fun s => .done ⟨s, 5⟩)) ==
   some ([(0x1001, 0x1041)], [])
+
+/-! `SoftFloat` conversions, rounding, and narrow/aligned memory access semantics. -/
+
+-- `RoundMode.ofImm`: bit 2 selects MXCSR (RNE); bits 7:3 do not change the mode.
+#guard RoundMode.ofImm 0x00#8 == .nearestEven
+#guard RoundMode.ofImm 0x01#8 == .floor
+#guard RoundMode.ofImm 0x02#8 == .ceil
+#guard RoundMode.ofImm 0x03#8 == .trunc
+#guard RoundMode.ofImm 0x05#8 == .nearestEven
+#guard RoundMode.ofImm 0xf1#8 == .floor
+#guard RoundMode.ofImm 0xff#8 == .nearestEven
+
+-- f16 <-> f32 conversions: subnormals, overflow under all rounding modes, underflow, and NaN payloads.
+#guard FpFmt.f16.convert .f32 .nearestEven 0x0001#16 == 0x33800000#32  -- min f16 subnormal (2^-24)
+#guard FpFmt.f16.convert .f32 .nearestEven 0x03ff#16 == 0x387fc000#32  -- max f16 subnormal
+#guard FpFmt.f16.convert .f32 .nearestEven 0x7c01#16 == 0x7fc02000#32  -- f16 SNaN quieted, payload << 13
+#guard FpFmt.f16.convert .f32 .nearestEven 0xfc01#16 == 0xffc02000#32  -- negative f16 SNaN preserves sign
+#guard FpFmt.f32.convert .f16 .nearestEven 0x47c35000#32 == 0x7c00#16  -- 100000.0 -> +inf (RNE)
+#guard FpFmt.f32.convert .f16 .floor       0x47c35000#32 == 0x7bff#16  -- 100000.0 -> +max (floor)
+#guard FpFmt.f32.convert .f16 .ceil        0xc7c35000#32 == 0xfbff#16  -- -100000.0 -> -max (ceil)
+#guard FpFmt.f32.convert .f16 .trunc       0x47c35000#32 == 0x7bff#16  -- 100000.0 -> +max (trunc)
+#guard FpFmt.f32.convert .f16 .ceil        0x2edbe6ff#32 == 0x0001#16  -- +1e-10 -> +min subnormal (ceil)
+#guard FpFmt.f32.convert .f16 .floor       0xaedbe6ff#32 == 0x8001#16  -- -1e-10 -> -min subnormal (floor)
+#guard FpFmt.f32.convert .f16 .floor       0x00000000#32 == 0x0000#16  -- +0.0 stays +0.0 under floor
+#guard FpFmt.f32.convert .f16 .ceil        0x80000000#32 == 0x8000#16  -- -0.0 stays -0.0 under ceil
+#guard FpFmt.f32.convert .f16 .nearestEven 0x7f800001#32 == 0x7e00#16  -- f32 SNaN low payload -> f16 QNaN
+
+-- f32 <-> f64 conversions: NaN payload shifting/truncation and quiet bit.
+#guard FpFmt.f32.convert .f64 .nearestEven 0x7f800001#32 == 0x7ff8000020000000#64
+#guard FpFmt.f64.convert .f32 .nearestEven 0x7ff0000000000001#64 == 0x7fc00000#32
+#guard FpFmt.f64.convert .f32 .nearestEven 0xfff0000000000001#64 == 0xffc00000#32
+
+-- `toInt`: exact boundaries, post-rounding overflow to integer indefinite, and huge exponents.
+#guard FpFmt.f64.toInt 32 .nearestEven 0x41dfffffffc00000#64 == 0x7fffffff#32  -- 2^31 - 1
+#guard FpFmt.f64.toInt 32 .nearestEven 0x41dfffffffe00000#64 == 0x80000000#32  -- 2^31 - 0.5 rounds to 2^31 -> indef
+#guard FpFmt.f64.toInt 32 .trunc       0x41dfffffffe00000#64 == 0x7fffffff#32  -- 2^31 - 0.5 truncs to 2^31 - 1
+#guard FpFmt.f64.toInt 32 .nearestEven 0xc1e0000000100000#64 == 0x80000000#32  -- -2^31 - 0.5 rounds to -2^31
+#guard FpFmt.f64.toInt 32 .nearestEven 0x7fefffffffffffff#64 == 0x80000000#32  -- max f64 -> indef
+#guard FpFmt.f64.toInt 64 .nearestEven 0x43dfffffffffffff#64 == 0x7ffffffffffffc00#64
+#guard FpFmt.f64.toInt 64 .nearestEven 0x43e0000000000000#64 == 0x8000000000000000#64  -- 2^63 -> indef
+#guard FpFmt.f64.toInt 64 .nearestEven 0xc3e0000000000000#64 == 0x8000000000000000#64  -- -2^63 exact
+#guard FpFmt.f32.toInt 32 .nearestEven 0x7fc00000#32 == 0x80000000#32
+#guard FpFmt.f32.toInt 64 .trunc       0xff800000#32 == 0x8000000000000000#64
+
+-- `ofInt`: large int64 tie-to-even rounding into f64 and f32.
+#guard FpFmt.f64.ofInt 64 0x7ffffffffffffe00#64 == 0x43e0000000000000#64  -- tie to even (2^63)
+#guard FpFmt.f64.ofInt 64 0x7ffffffffffffa00#64 == 0x43dffffffffffffe#64  -- tie to even (2^63 - 2048)
+#guard FpFmt.f64.ofInt 64 0x8000000000000000#64 == 0xc3e0000000000000#64  -- -2^63 exact
+#guard FpFmt.f32.ofInt 64 0x7fffffffffffffff#64 == 0x5f000000#32          -- 2^63 - 1 rounds to 2^63
+
+-- `roundInt`: signed zero preservation and SNaN quieting.
+#guard FpFmt.f32.roundInt .nearestEven 0xbe99999a#32 == 0x80000000#32  -- -0.3 -> -0.0
+#guard FpFmt.f32.roundInt .floor       0xbe99999a#32 == 0xbf800000#32  -- -0.3 -> -1.0
+#guard FpFmt.f32.roundInt .ceil        0xbe99999a#32 == 0x80000000#32  -- -0.3 -> -0.0
+#guard FpFmt.f32.roundInt .trunc       0xbe99999a#32 == 0x80000000#32  -- -0.3 -> -0.0
+#guard FpFmt.f32.roundInt .ceil        0x80000000#32 == 0x80000000#32  -- -0.0 stays -0.0
+#guard FpFmt.f32.roundInt .floor       0x7f800001#32 == 0x7fc00001#32  -- SNaN quieted, payload kept
+
+-- Memory access spans, alignment checks, and reserved `imm8[7:4]` handling.
+#guard (letI : AddressSize := ⟨.W64⟩
+  accessChecks (AvxOperation.interp (w := .W128)
+    (.cvtss2sd (.xmm .mm0) fmaMem) ⟨0, 5⟩ sRax fun s => .done ⟨s, 5⟩)) ==
+  some ([(0x1001, 0x1005)], [])
+#guard (letI : AddressSize := ⟨.W64⟩
+  accessChecks (AvxOperation.interp (w := .W128)
+    (.cvtsd2ss (.xmm .mm0) fmaMem) ⟨0, 5⟩ sRax fun s => .done ⟨s, 5⟩)) ==
+  some ([(0x1001, 0x1009)], [])
+-- Legacy `cvtdq2pd` / `cvtps2pd` load 8 bytes unaligned (no #GP).
+#guard (letI : AddressSize := ⟨.W64⟩
+  accessChecks (AvxOperation.interp (w := .W128)
+    (.cvtdq2pd (.xmm .mm0) fmaMem) ⟨0, 5⟩ sRax fun s => .done ⟨s, 5⟩)) ==
+  some ([(0x1001, 0x1009)], [])
+#guard (letI : AddressSize := ⟨.W64⟩
+  accessChecks (AvxOperation.interp (w := .W256)
+    (.vcvtph2ps (.ymm .mm0) fmaMem) ⟨0, 5⟩ sRax fun s => .done ⟨s, 5⟩)) ==
+  some ([(0x1001, 0x1011)], [])
+-- `vcvtps2ph` writes 8 bytes (128-bit) or 16 bytes (256-bit) unaligned.
+#guard (letI : AddressSize := ⟨.W64⟩
+  accessChecks (AvxOperation.interp (w := .W128)
+    (.vcvtps2ph fmaMem (.xmm .mm0) (.int64 0)) ⟨0, 5⟩ sRax fun s => .done ⟨s, 5⟩)) ==
+  some ([], [(0x1001, 0x1009)])
+#guard (letI : AddressSize := ⟨.W64⟩
+  accessChecks (AvxOperation.interp (w := .W256)
+    (.vcvtps2ph fmaMem (.ymm .mm0) (.int64 0)) ⟨0, 5⟩ sRax fun s => .done ⟨s, 5⟩)) ==
+  some ([], [(0x1001, 0x1011)])
+-- Legacy `cvtpd2ps` / `roundps` enforce 16-byte alignment (#GP on unaligned address).
+#guard (letI : AddressSize := ⟨.W64⟩
+  match AvxOperation.interp (w := .W128) (.cvtpd2ps (.xmm .mm0) fmaMem) ⟨0, 5⟩ sRax fun s => .done ⟨s, 5⟩ with
+  | .gp_unaligned addr bytes => addr == 0x1001 && bytes == 16
+  | _ => false)
+#guard (letI : AddressSize := ⟨.W64⟩
+  match AvxOperation.interp (w := .W128) (.roundps (.xmm .mm0) fmaMem (.int64 0)) ⟨0, 5⟩ sRax fun s => .done ⟨s, 5⟩ with
+  | .gp_unaligned addr bytes => addr == 0x1001 && bytes == 16
+  | _ => false)
+-- VEX narrowing reads 16B (128-bit) or 32B (256-bit) unaligned.
+#guard (letI : AddressSize := ⟨.W64⟩
+  accessChecks (AvxOperation.interp (w := .W256)
+    (.vcvtpd2ps (.xmm .mm0) fmaMem) ⟨0, 5⟩ sRax fun s => .done ⟨s, 5⟩)) ==
+  some ([(0x1001, 0x1021)], [])
+-- `round*` with reserved `imm8[7:4] != 0` emits `Effects.undefined`.
+#guard (letI : AddressSize := ⟨.W64⟩
+  match AvxOperation.interp (w := .W128) (.roundps (.xmm .mm0) (.avx (.xmm .mm1)) (.int64 0x10)) ⟨0, 5⟩ sRax fun s => .done ⟨s, 5⟩ with
+  | @Effects.undefined _ _ _ => true
+  | _ => false)

@@ -368,6 +368,7 @@ def NondetSupportingType.from_hash {α} [t : NondetSupportingType α] (h : UInt6
 
 instance (w : Width) : NondetSupportingType w.type := .bitvec w
 instance (w : AvxWidth) : NondetSupportingType w.type := .avx_bitvec w
+instance : NondetSupportingType (BitVec 128) := .avx_bitvec .W128
 instance : NondetSupportingType Bool := .bool
 instance : NondetSupportingType StatusFlags := .statusFlags
 
@@ -1083,6 +1084,188 @@ match i with
         let res := BitVec.ofLanes w.bits fmt.bits fun i =>
           fmaLane kind order fmt i (a.lane fmt.bits i) (b.lane fmt.bits i) (c.lane fmt.bits i)
         next (s.setAvxReg dst res)
+  | .cvtss2sd dst src =>
+    src.interpScalar .W32 s p fun v s =>
+      next (s.setAvxLegacyReg dst ((s.zmms.get dst).replaceLow (FpFmt.f32.convert .f64 .nearestEven v)))
+  | .cvtsd2ss dst src =>
+    src.interpScalar .W64 s p fun v s =>
+      next (s.setAvxLegacyReg dst ((s.zmms.get dst).replaceLow (FpFmt.f64.convert .f32 .nearestEven v)))
+  | .vcvtss2sd dst src1 src2 =>
+    src2.interpScalar .W32 s p fun v s =>
+      next (s.setAvxReg dst ((s.zmms.get src1).replaceLow (FpFmt.f32.convert .f64 .nearestEven v)))
+  | .vcvtsd2ss dst src1 src2 =>
+    src2.interpScalar .W64 s p fun v s =>
+      next (s.setAvxReg dst ((s.zmms.get src1).replaceLow (FpFmt.f64.convert .f32 .nearestEven v)))
+  | .cvtdq2ps dst src =>
+    src.interp s p (checkAlign := true) fun v s =>
+      next (s.setAvxLegacyReg dst (v.mapLanes 32 (FpFmt.f32.ofInt 32)))
+  | .cvtps2dq dst src =>
+    src.interp s p (checkAlign := true) fun v s =>
+      next (s.setAvxLegacyReg dst (v.mapLanes 32 (FpFmt.f32.toInt 32 .nearestEven)))
+  | .cvttps2dq dst src =>
+    src.interp s p (checkAlign := true) fun v s =>
+      next (s.setAvxLegacyReg dst (v.mapLanes 32 (FpFmt.f32.toInt 32 .trunc)))
+  | .vcvtdq2ps dst src =>
+    src.interp s p fun v s =>
+      next (s.setAvxReg dst (v.mapLanes 32 (FpFmt.f32.ofInt 32)))
+  | .vcvtps2dq dst src =>
+    src.interp s p fun v s =>
+      next (s.setAvxReg dst (v.mapLanes 32 (FpFmt.f32.toInt 32 .nearestEven)))
+  | .vcvttps2dq dst src =>
+    src.interp s p fun v s =>
+      next (s.setAvxReg dst (v.mapLanes 32 (FpFmt.f32.toInt 32 .trunc)))
+  -- Legacy CVTDQ2PD / CVTPS2PD are Intel SDM Type 5 (m64, no alignment requirement).
+  | .cvtdq2pd dst src =>
+    src.interpScalar .W64 s p fun v s =>
+      next (s.setAvxLegacyReg dst (BitVec.ofLanes 128 64 fun i => FpFmt.f64.ofInt 32 (v.lane 32 i)))
+  | .cvtps2pd dst src =>
+    src.interpScalar .W64 s p fun v s =>
+      next (s.setAvxLegacyReg dst (BitVec.ofLanes 128 64 fun i => FpFmt.f32.convert .f64 .nearestEven (v.lane 32 i)))
+  | .vcvtdq2pd dst src =>
+    match w, dst with
+    | .W128, dst => src.interpScalar .W64 s p fun v s =>
+        next (s.setAvxReg dst (BitVec.ofLanes 128 64 fun i => FpFmt.f64.ofInt 32 (v.lane 32 i)))
+    | .W256, dst => src.interp s p fun v s =>
+        next (s.setAvxReg dst (BitVec.ofLanes 256 64 fun i => FpFmt.f64.ofInt 32 (v.lane 32 i)))
+    | .W512, _ => .unimplemented "vcvtdq2pd requires 128- or 256-bit destination"
+  | .vcvtps2pd dst src =>
+    match w, dst with
+    | .W128, dst => src.interpScalar .W64 s p fun v s =>
+        next (s.setAvxReg dst (BitVec.ofLanes 128 64 fun i => FpFmt.f32.convert .f64 .nearestEven (v.lane 32 i)))
+    | .W256, dst => src.interp s p fun v s =>
+        next (s.setAvxReg dst (BitVec.ofLanes 256 64 fun i => FpFmt.f32.convert .f64 .nearestEven (v.lane 32 i)))
+    | .W512, _ => .unimplemented "vcvtps2pd requires 128- or 256-bit destination"
+  | .cvtpd2ps dst src =>
+    src.interp s p (checkAlign := true) fun v s =>
+      let res : BitVec 128 := BitVec.ofLanes 128 32 fun i =>
+        if i < 2 then FpFmt.f64.convert .f32 .nearestEven (v.lane 64 i) else 0#32
+      next (s.setAvxLegacyReg dst res)
+  | .cvtpd2dq dst src =>
+    src.interp s p (checkAlign := true) fun v s =>
+      let res : BitVec 128 := BitVec.ofLanes 128 32 fun i =>
+        if i < 2 then FpFmt.f64.toInt 32 .nearestEven (v.lane 64 i) else 0#32
+      next (s.setAvxLegacyReg dst res)
+  | .cvttpd2dq dst src =>
+    src.interp s p (checkAlign := true) fun v s =>
+      let res : BitVec 128 := BitVec.ofLanes 128 32 fun i =>
+        if i < 2 then FpFmt.f64.toInt 32 .trunc (v.lane 64 i) else 0#32
+      next (s.setAvxLegacyReg dst res)
+  | .vcvtpd2ps dst src =>
+    if w == .W512 then .unimplemented "vcvtpd2ps requires 128- or 256-bit source" else
+    src.interp s p fun v s =>
+      let res : BitVec 128 := BitVec.ofLanes 128 32 fun i =>
+        if i < w.bits / 64 then FpFmt.f64.convert .f32 .nearestEven (v.lane 64 i) else 0#32
+      next (s.setAvxReg dst res)
+  | .vcvtpd2dq dst src =>
+    if w == .W512 then .unimplemented "vcvtpd2dq requires 128- or 256-bit source" else
+    src.interp s p fun v s =>
+      let res : BitVec 128 := BitVec.ofLanes 128 32 fun i =>
+        if i < w.bits / 64 then FpFmt.f64.toInt 32 .nearestEven (v.lane 64 i) else 0#32
+      next (s.setAvxReg dst res)
+  | .vcvttpd2dq dst src =>
+    if w == .W512 then .unimplemented "vcvttpd2dq requires 128- or 256-bit source" else
+    src.interp s p fun v s =>
+      let res : BitVec 128 := BitVec.ofLanes 128 32 fun i =>
+        if i < w.bits / 64 then FpFmt.f64.toInt 32 .trunc (v.lane 64 i) else 0#32
+      next (s.setAvxReg dst res)
+  | .cvtss2si gw dst src | .vcvtss2si gw dst src =>
+    src.interpScalar .W32 s p fun v s =>
+      next (s.setReg dst (FpFmt.f32.toInt gw.bits .nearestEven v))
+  | .cvttss2si gw dst src | .vcvttss2si gw dst src =>
+    src.interpScalar .W32 s p fun v s =>
+      next (s.setReg dst (FpFmt.f32.toInt gw.bits .trunc v))
+  | .cvtsd2si gw dst src | .vcvtsd2si gw dst src =>
+    src.interpScalar .W64 s p fun v s =>
+      next (s.setReg dst (FpFmt.f64.toInt gw.bits .nearestEven v))
+  | .cvttsd2si gw dst src | .vcvttsd2si gw dst src =>
+    src.interpScalar .W64 s p fun v s =>
+      next (s.setReg dst (FpFmt.f64.toInt gw.bits .trunc v))
+  | .cvtsi2ss gw dst src =>
+    src.interp s p fun v s =>
+      next (s.setAvxLegacyReg dst ((s.zmms.get dst).replaceLow (FpFmt.f32.ofInt gw.bits v)))
+  | .cvtsi2sd gw dst src =>
+    src.interp s p fun v s =>
+      next (s.setAvxLegacyReg dst ((s.zmms.get dst).replaceLow (FpFmt.f64.ofInt gw.bits v)))
+  | .vcvtsi2ss gw dst src1 src2 =>
+    src2.interp s p fun v s =>
+      next (s.setAvxReg dst ((s.zmms.get src1).replaceLow (FpFmt.f32.ofInt gw.bits v)))
+  | .vcvtsi2sd gw dst src1 src2 =>
+    src2.interp s p fun v s =>
+      next (s.setAvxReg dst ((s.zmms.get src1).replaceLow (FpFmt.f64.ofInt gw.bits v)))
+  | .vcvtph2ps dst src =>
+    match w, dst with
+    | .W128, dst => src.interpScalar .W64 s p fun v s =>
+        next (s.setAvxReg dst (BitVec.ofLanes 128 32 fun i => FpFmt.f16.convert .f32 .nearestEven (v.lane 16 i)))
+    | .W256, dst => src.interp s p fun v s =>
+        next (s.setAvxReg dst (BitVec.ofLanes 256 32 fun i => FpFmt.f16.convert .f32 .nearestEven (v.lane 16 i)))
+    | .W512, _ => .unimplemented "vcvtph2ps requires 128- or 256-bit destination"
+  | .vcvtps2ph dst src imm =>
+    -- Intel SDM: imm8[7:3] are ignored in VCVTPS2PH.
+    imm.interp p fun imm =>
+      let rm := RoundMode.ofImm (imm.toBitVec.take 8)
+      match w, src with
+      | .W128, src =>
+        let sval := s.zmms.get src
+        let res64 : BitVec 64 := BitVec.ofLanes 64 16 fun i => FpFmt.f32.convert .f16 rm (sval.lane 32 i)
+        match dst with
+        | .avx r => next (s.setAvxReg r (res64.zeroExtend 128))
+        | .mem a => a.interp s.regs p fun addr => s.store (addr.zeroExtend 64) res64 next
+      | .W256, src =>
+        let sval := s.zmms.get src
+        let res128 : BitVec 128 := BitVec.ofLanes 128 16 fun i => FpFmt.f32.convert .f16 rm (sval.lane 32 i)
+        s.setAvx dst res128 p next
+      | .W512, _ => .unimplemented "vcvtps2ph requires 128- or 256-bit source"
+  -- Intel SDM: imm8[7:4] are reserved in ROUND* / VROUND*.
+  | .roundps dst src imm =>
+    src.interp s p (checkAlign := true) fun v s =>
+    imm.interp p fun imm =>
+      let imm8 := imm.toBitVec.take 8
+      if imm8.toNat ≥ 16 then undefined fun r => next (s.setAvxLegacyReg dst r)
+      else next (s.setAvxLegacyReg dst (v.mapLanes 32 (FpFmt.f32.roundInt (.ofImm imm8))))
+  | .roundpd dst src imm =>
+    src.interp s p (checkAlign := true) fun v s =>
+    imm.interp p fun imm =>
+      let imm8 := imm.toBitVec.take 8
+      if imm8.toNat ≥ 16 then undefined fun r => next (s.setAvxLegacyReg dst r)
+      else next (s.setAvxLegacyReg dst (v.mapLanes 64 (FpFmt.f64.roundInt (.ofImm imm8))))
+  | .roundss dst src imm =>
+    src.interpScalar .W32 s p fun v s =>
+    imm.interp p fun imm =>
+      let imm8 := imm.toBitVec.take 8
+      if imm8.toNat ≥ 16 then undefined fun r => next (s.setAvxLegacyReg dst r)
+      else next (s.setAvxLegacyReg dst ((s.zmms.get dst).replaceLow (FpFmt.f32.roundInt (.ofImm imm8) v)))
+  | .roundsd dst src imm =>
+    src.interpScalar .W64 s p fun v s =>
+    imm.interp p fun imm =>
+      let imm8 := imm.toBitVec.take 8
+      if imm8.toNat ≥ 16 then undefined fun r => next (s.setAvxLegacyReg dst r)
+      else next (s.setAvxLegacyReg dst ((s.zmms.get dst).replaceLow (FpFmt.f64.roundInt (.ofImm imm8) v)))
+  | .vroundps dst src imm =>
+    if w == .W512 then .unimplemented "vroundps requires 128- or 256-bit operands" else
+    src.interp s p fun v s =>
+    imm.interp p fun imm =>
+      let imm8 := imm.toBitVec.take 8
+      if imm8.toNat ≥ 16 then undefined fun r => next (s.setAvxReg dst r)
+      else next (s.setAvxReg dst (v.mapLanes 32 (FpFmt.f32.roundInt (.ofImm imm8))))
+  | .vroundpd dst src imm =>
+    if w == .W512 then .unimplemented "vroundpd requires 128- or 256-bit operands" else
+    src.interp s p fun v s =>
+    imm.interp p fun imm =>
+      let imm8 := imm.toBitVec.take 8
+      if imm8.toNat ≥ 16 then undefined fun r => next (s.setAvxReg dst r)
+      else next (s.setAvxReg dst (v.mapLanes 64 (FpFmt.f64.roundInt (.ofImm imm8))))
+  | .vroundss dst src1 src2 imm =>
+    src2.interpScalar .W32 s p fun v s =>
+    imm.interp p fun imm =>
+      let imm8 := imm.toBitVec.take 8
+      if imm8.toNat ≥ 16 then undefined fun r => next (s.setAvxReg dst r)
+      else next (s.setAvxReg dst ((s.zmms.get src1).replaceLow (FpFmt.f32.roundInt (.ofImm imm8) v)))
+  | .vroundsd dst src1 src2 imm =>
+    src2.interpScalar .W64 s p fun v s =>
+    imm.interp p fun imm =>
+      let imm8 := imm.toBitVec.take 8
+      if imm8.toNat ≥ 16 then undefined fun r => next (s.setAvxReg dst r)
+      else next (s.setAvxReg dst ((s.zmms.get src1).replaceLow (FpFmt.f64.roundInt (.ofImm imm8) v)))
 
 @[kstep]
 def Instr.interp

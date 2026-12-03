@@ -95,6 +95,52 @@ def corpus : List String := [
   "vfmaddsub231ps %zmm1, %zmm2, %zmm3",
   "vfmsubadd132pd %xmm2, %xmm1, %xmm0", "vfmsubadd213ps (%rsp), %ymm1, %ymm2",
   "vfmsubadd231pd (%rax), %zmm1, %zmm2",
+  -- FP conversions, F16C, and rounding
+  "cvtss2sd %xmm1, %xmm0", "cvtss2sd 4(%rsp), %xmm0",
+  "cvtsd2ss %xmm1, %xmm0", "cvtsd2ss 8(%rsp), %xmm0",
+  "vcvtss2sd %xmm2, %xmm1, %xmm0", "vcvtss2sd 4(%rsp), %xmm1, %xmm0",
+  "vcvtsd2ss %xmm2, %xmm1, %xmm0", "vcvtsd2ss 8(%rsp), %xmm1, %xmm0",
+  "cvtdq2ps %xmm1, %xmm0", "cvtdq2ps (%rsp), %xmm0",
+  "cvtps2dq %xmm1, %xmm0", "cvtps2dq (%rsp), %xmm0",
+  "cvttps2dq %xmm1, %xmm0", "cvttps2dq (%rsp), %xmm0",
+  "vcvtdq2ps %xmm1, %xmm0", "vcvtdq2ps (%rsp), %ymm0",
+  "vcvtps2dq %ymm1, %ymm0", "vcvtps2dq (%rsp), %xmm0",
+  "vcvttps2dq %xmm1, %xmm0", "vcvttps2dq (%rsp), %ymm0",
+  "cvtdq2pd %xmm1, %xmm0", "cvtdq2pd 8(%rsp), %xmm0",
+  "cvtps2pd %xmm1, %xmm0", "cvtps2pd 8(%rsp), %xmm0",
+  "vcvtdq2pd %xmm1, %xmm0", "vcvtdq2pd 8(%rsp), %xmm0", "vcvtdq2pd %xmm1, %ymm0", "vcvtdq2pd (%rsp), %ymm0",
+  "vcvtps2pd %xmm1, %xmm0", "vcvtps2pd 8(%rsp), %xmm0", "vcvtps2pd %xmm1, %ymm0", "vcvtps2pd (%rsp), %ymm0",
+  "cvtpd2ps %xmm1, %xmm0", "cvtpd2ps (%rsp), %xmm0",
+  "cvtpd2dq %xmm1, %xmm0", "cvtpd2dq (%rsp), %xmm0",
+  "cvttpd2dq %xmm1, %xmm0", "cvttpd2dq (%rsp), %xmm0",
+  "vcvtpd2ps %xmm1, %xmm0", "vcvtpd2ps %ymm1, %xmm0", "vcvtpd2psx (%rsp), %xmm0", "vcvtpd2psy (%rsp), %xmm0",
+  "vcvtpd2dq %xmm1, %xmm0", "vcvtpd2dq %ymm1, %xmm0", "vcvtpd2dqx (%rsp), %xmm0", "vcvtpd2dqy (%rsp), %xmm0",
+  "vcvttpd2dq %xmm1, %xmm0", "vcvttpd2dq %ymm1, %xmm0", "vcvttpd2dqx (%rsp), %xmm0", "vcvttpd2dqy (%rsp), %xmm0",
+  "cvtss2si %xmm0, %eax", "cvtss2si 4(%rsp), %rax",
+  "cvttss2si %xmm0, %ebx", "cvttss2si 4(%rsp), %rbx",
+  "cvtsd2si %xmm0, %ecx", "cvtsd2si 8(%rsp), %rcx",
+  "cvttsd2si %xmm0, %edx", "cvttsd2si 8(%rsp), %rdx",
+  "vcvtss2si %xmm0, %r8d", "vcvtss2si 4(%rsp), %r8",
+  "vcvttss2si %xmm0, %r9d", "vcvttss2si 4(%rsp), %r9",
+  "vcvtsd2si %xmm0, %r10d", "vcvtsd2si 8(%rsp), %r10",
+  "vcvttsd2si %xmm0, %r11d", "vcvttsd2si 8(%rsp), %r11",
+  "cvtsi2ss %eax, %xmm0", "cvtsi2ss %rax, %xmm0", "cvtsi2ssl (%rsp), %xmm0", "cvtsi2ssq (%rsp), %xmm0",
+  "cvtsi2sd %ebx, %xmm0", "cvtsi2sd %rbx, %xmm0", "cvtsi2sdl (%rsp), %xmm0", "cvtsi2sdq (%rsp), %xmm0",
+  "vcvtsi2ss %ecx, %xmm1, %xmm0", "vcvtsi2ss %rcx, %xmm1, %xmm0",
+  "vcvtsi2ssl (%rsp), %xmm1, %xmm0", "vcvtsi2ssq (%rsp), %xmm1, %xmm0",
+  "vcvtsi2sd %edx, %xmm1, %xmm0", "vcvtsi2sd %rdx, %xmm1, %xmm0",
+  "vcvtsi2sdl (%rsp), %xmm1, %xmm0", "vcvtsi2sdq (%rsp), %xmm1, %xmm0",
+  "vcvtph2ps %xmm1, %xmm0", "vcvtph2ps 8(%rsp), %xmm0", "vcvtph2ps %xmm1, %ymm0", "vcvtph2ps (%rsp), %ymm0",
+  "vcvtps2ph $0, %xmm1, %xmm0", "vcvtps2ph $1, %ymm1, %xmm0",
+  "vcvtps2ph $2, %xmm1, 8(%rsp)", "vcvtps2ph $3, %ymm1, (%rsp)",
+  "roundps $0, %xmm1, %xmm0", "roundps $1, (%rsp), %xmm0",
+  "roundpd $2, %xmm1, %xmm0", "roundpd $3, (%rsp), %xmm0",
+  "roundss $0, %xmm1, %xmm0", "roundss $1, 4(%rsp), %xmm0",
+  "roundsd $2, %xmm1, %xmm0", "roundsd $3, 8(%rsp), %xmm0",
+  "vroundps $8, %xmm1, %xmm0", "vroundps $9, (%rsp), %ymm0",
+  "vroundpd $10, %ymm1, %ymm0", "vroundpd $11, (%rsp), %xmm0",
+  "vroundss $0, %xmm2, %xmm1, %xmm0", "vroundss $1, 4(%rsp), %xmm1, %xmm0",
+  "vroundsd $2, %xmm2, %xmm1, %xmm0", "vroundsd $3, 8(%rsp), %xmm1, %xmm0",
   -- data words: a label, a difference of labels, a literal
   ".short sym", "a:\nb:\n  .short b - a", ".short 7",
   ".long sym", "a:\nb:\n  .long b-a", ".long -1",
@@ -142,6 +188,16 @@ run_meta do
           all := s!"{k}{o}{s} %xmm2, %xmm1, %xmm0" :: all
   assert! all.length == 60
   assert! ← all.allM roundtrips
+
+-- Aliases for FP conversions parse identically to their canonical forms and round-trip.
+run_meta do
+  assert! ← ["cvtss2sil %xmm0, %eax", "cvtss2siq (%rsp), %rax",
+    "vcvttsd2sil (%rsp), %edx", "vcvttsd2siq %xmm1, %r8",
+    "vcvtpd2psx %xmm1, %xmm0", "vcvtpd2psy %ymm1, %xmm0",
+    "cvtsi2ss (%rsp), %xmm0", "cvtsi2sd (%rsp), %xmm0",
+    "vcvtsi2ss (%rsp), %xmm1, %xmm0", "vcvtsi2sd (%rsp), %xmm1, %xmm0"].allM roundtrips
+  assert! (← Meta.parse "cvtsi2ss (%rsp), %xmm0") == (← Meta.parse "cvtsi2ssl (%rsp), %xmm0")
+  assert! (← Meta.parse "vcvtsi2sd (%rsp), %xmm1, %xmm0") == (← Meta.parse "vcvtsi2sdl (%rsp), %xmm1, %xmm0")
 
 -- Printed form is canonical AT&T.
 run_meta do

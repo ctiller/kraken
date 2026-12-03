@@ -84,6 +84,28 @@ private def withOperandWidth {α : Type} (w? : Option Width) (body : X64ElabM α
   finally
     modify ({ · with operandWidth := saved })
 
+/-- Run `body` with its own AVX operation width, initially `w?`, and return the width it determined. -/
+private def withAvxOperandWidth {α : Type} (w? : Option AvxWidth) (body : X64ElabM α) : X64ElabM (α × Expr) := do
+  let saved ← getOperandWidth
+  let w ← match w? with
+    | some w => pure (toExpr w)
+    | none => mkFreshExprMVar (toTypeExpr AvxWidth)
+  modify ({ · with operandWidth := w })
+  try
+    let res ← body
+    pure (res, ← instantiateMVars w)
+  finally
+    modify ({ · with operandWidth := saved })
+
+private def checkAvx128or256 : X64ElabM Unit := do
+  if evalAvxWidth? (← instantiateMVars (← getOperandWidth)) == some .W512 then
+    throwError "instruction requires 128- or 256-bit operands"
+
+private def checkGpr32or64 (wExpr : Expr) : X64ElabM Unit := do
+  match evalWidth? (← instantiateMVars wExpr) with
+  | some .W8 | some .W16 => throwError "instruction requires 32- or 64-bit integer operand"
+  | _ => pure ()
+
 /-- Run `body` with its own operation width, initially `w?`, and return the width it determined. -/
 private def withOperandWidth' {α : Type} (w? : Option Width) (body : X64ElabM α) : X64ElabM (α × Expr) := do
   let w ← (toExpr <$> w?).getDM (mkFreshExprMVar (toTypeExpr Width))
@@ -794,6 +816,135 @@ def elabInstr (stx : TSyntax `x64_instr) : TermElabM Expr := withRef stx do
       let dst ← elabAvxReg dst
       mkAppWidth (mkConst ``AvxOperation.fma)
         #[toExpr kind, toExpr order, toExpr shape, dst, src2, src3]
+  | `(x64_instr| $op:x64_avx_cvt_op $src:x64_avx_operand, $dst:x64_avx_reg) =>
+    let (mk, width?, narrowSrc, no512) ← match op with
+      | `(x64_avx_cvt_op| cvtss2sd)   => pure (mkConst ``AvxOperation.cvtss2sd,   some .W128, false, false)
+      | `(x64_avx_cvt_op| cvtsd2ss)   => pure (mkConst ``AvxOperation.cvtsd2ss,   some .W128, false, false)
+      | `(x64_avx_cvt_op| cvtdq2ps)   => pure (mkConst ``AvxOperation.cvtdq2ps,   some .W128, false, false)
+      | `(x64_avx_cvt_op| cvtps2dq)   => pure (mkConst ``AvxOperation.cvtps2dq,   some .W128, false, false)
+      | `(x64_avx_cvt_op| cvttps2dq)  => pure (mkConst ``AvxOperation.cvttps2dq,  some .W128, false, false)
+      | `(x64_avx_cvt_op| vcvtdq2ps)  => pure (mkConst ``AvxOperation.vcvtdq2ps,  none,       false, false)
+      | `(x64_avx_cvt_op| vcvtps2dq)  => pure (mkConst ``AvxOperation.vcvtps2dq,  none,       false, false)
+      | `(x64_avx_cvt_op| vcvttps2dq) => pure (mkConst ``AvxOperation.vcvttps2dq, none,       false, false)
+      | `(x64_avx_cvt_op| cvtdq2pd)   => pure (mkConst ``AvxOperation.cvtdq2pd,   some .W128, false, false)
+      | `(x64_avx_cvt_op| cvtps2pd)   => pure (mkConst ``AvxOperation.cvtps2pd,   some .W128, false, false)
+      | `(x64_avx_cvt_op| vcvtdq2pd)  => pure (mkConst ``AvxOperation.vcvtdq2pd,  none,       true,  true)
+      | `(x64_avx_cvt_op| vcvtps2pd)  => pure (mkConst ``AvxOperation.vcvtps2pd,  none,       true,  true)
+      | `(x64_avx_cvt_op| cvtpd2ps)   => pure (mkConst ``AvxOperation.cvtpd2ps,   some .W128, false, false)
+      | `(x64_avx_cvt_op| cvtpd2dq)   => pure (mkConst ``AvxOperation.cvtpd2dq,   some .W128, false, false)
+      | `(x64_avx_cvt_op| cvttpd2dq)  => pure (mkConst ``AvxOperation.cvttpd2dq,  some .W128, false, false)
+      | `(x64_avx_cvt_op| vcvtph2ps)  => pure (mkConst ``AvxOperation.vcvtph2ps,  none,       true,  true)
+      | _                             => throwErrorAt op "invalid AVX conversion mnemonic"
+    mkAvxInstr (width? := width?) do
+      let src ← if narrowSrc then (·.1) <$> withAvxOperandWidth (some .W128) (elabAvxRegOrMem src)
+        else elabAvxRegOrMem src
+      let dst ← elabAvxReg dst
+      if no512 then checkAvx128or256
+      mkAppWidth mk #[dst, src]
+  | `(x64_instr| $op:x64_avx_narrow_op $src:x64_avx_operand, $dst:x64_avx_reg) =>
+    let (stem, sfx) ← splitSuffixed op
+    let width? ← match sfx with
+      | ""  => pure none
+      | "x" => pure (some AvxWidth.W128)
+      | "y" => pure (some AvxWidth.W256)
+      | _   => throwErrorAt op "invalid AVX width suffix '{sfx}'"
+    let mk ← match stem with
+      | "vcvtpd2ps"  => pure (mkConst ``AvxOperation.vcvtpd2ps)
+      | "vcvtpd2dq"  => pure (mkConst ``AvxOperation.vcvtpd2dq)
+      | "vcvttpd2dq" => pure (mkConst ``AvxOperation.vcvttpd2dq)
+      | _            => throwErrorAt op "invalid narrowing conversion mnemonic '{stem}'"
+    mkAvxInstr (width? := width?) do
+      let src ← elabAvxRegOrMem src
+      let (dst, _) ← withAvxOperandWidth (some .W128) (elabAvxReg dst)
+      checkAvx128or256
+      mkAppWidth mk #[dst, src]
+  | `(x64_instr| $op:x64_avx_cvt3_op $src2:x64_avx_operand, $src1:x64_avx_reg, $dst:x64_avx_reg) =>
+    let mk ← match op with
+      | `(x64_avx_cvt3_op| vcvtss2sd) => pure (mkConst ``AvxOperation.vcvtss2sd)
+      | `(x64_avx_cvt3_op| vcvtsd2ss) => pure (mkConst ``AvxOperation.vcvtsd2ss)
+      | _                             => throwErrorAt op "invalid scalar conversion mnemonic"
+    mkAvxInstr (width? := some .W128) do
+      let src2 ← elabAvxRegOrMem src2
+      let src1 ← elabAvxReg src1
+      let dst ← elabAvxReg dst
+      mkAppWidth mk #[dst, src1, src2]
+  | `(x64_instr| $op:x64_cvt2si_op $src:x64_avx_operand, $dst:x64_reg) =>
+    let (stem, gw?) ← splitWidthSuffixed op
+    let mk ← match stem with
+      | "cvtss2si"   => pure (mkConst ``AvxOperation.cvtss2si)
+      | "cvttss2si"  => pure (mkConst ``AvxOperation.cvttss2si)
+      | "cvtsd2si"   => pure (mkConst ``AvxOperation.cvtsd2si)
+      | "cvttsd2si"  => pure (mkConst ``AvxOperation.cvttsd2si)
+      | "vcvtss2si"  => pure (mkConst ``AvxOperation.vcvtss2si)
+      | "vcvttss2si" => pure (mkConst ``AvxOperation.vcvttss2si)
+      | "vcvtsd2si"  => pure (mkConst ``AvxOperation.vcvtsd2si)
+      | "vcvttsd2si" => pure (mkConst ``AvxOperation.vcvttsd2si)
+      | _            => throwErrorAt op "invalid FP-to-integer conversion mnemonic '{stem}'"
+    mkAvxInstr (width? := some .W128) do
+      let src ← elabAvxRegOrMem src
+      let (dst, gw) ← withOperandWidth gw? (elabReg dst)
+      checkGpr32or64 gw
+      mkAppWidth mk #[gw, dst, src]
+  | `(x64_instr| $op:x64_cvtsi2s_op $src:x64_operand, $dst:x64_avx_reg) =>
+    let (stem, gw?) ← splitWidthSuffixed op
+    let mk ← match stem with
+      | "cvtsi2ss" => pure (mkConst ``AvxOperation.cvtsi2ss)
+      | "cvtsi2sd" => pure (mkConst ``AvxOperation.cvtsi2sd)
+      | _          => throwErrorAt op "invalid integer-to-FP conversion mnemonic '{stem}'"
+    mkAvxInstr (width? := some .W128) do
+      let (src, gw) ← withOperandWidth gw? (elabRegOrMemOperand src)
+      if gw.isMVar then gw.mvarId!.assign (toExpr Width.W32)
+      let gw ← instantiateMVars gw
+      checkGpr32or64 gw
+      let dst ← elabAvxReg dst
+      mkAppWidth mk #[gw, dst, src]
+  | `(x64_instr| $op:x64_vcvtsi2s_op $src2:x64_operand, $src1:x64_avx_reg, $dst:x64_avx_reg) =>
+    let (stem, gw?) ← splitWidthSuffixed op
+    let mk ← match stem with
+      | "vcvtsi2ss" => pure (mkConst ``AvxOperation.vcvtsi2ss)
+      | "vcvtsi2sd" => pure (mkConst ``AvxOperation.vcvtsi2sd)
+      | _           => throwErrorAt op "invalid VEX integer-to-FP conversion mnemonic '{stem}'"
+    mkAvxInstr (width? := some .W128) do
+      let (src2, gw) ← withOperandWidth gw? (elabRegOrMemOperand src2)
+      if gw.isMVar then gw.mvarId!.assign (toExpr Width.W32)
+      let gw ← instantiateMVars gw
+      checkGpr32or64 gw
+      let src1 ← elabAvxReg src1
+      let dst ← elabAvxReg dst
+      mkAppWidth mk #[gw, dst, src1, src2]
+  | `(x64_instr| vcvtps2ph $imm:x64_imm, $src:x64_avx_reg, $dst:x64_avx_operand) =>
+    mkAvxInstr do
+      let imm ← elabImm imm
+      let src ← elabAvxReg src
+      checkAvx128or256
+      let (dst, _) ← withAvxOperandWidth (some .W128) (elabAvxRegOrMem dst)
+      mkAppWidth (mkConst ``AvxOperation.vcvtps2ph) #[dst, src, imm]
+  | `(x64_instr| $op:x64_round_op $imm:x64_imm, $src:x64_avx_operand, $dst:x64_avx_reg) =>
+    let (mk, width?, no512) ← match op with
+      | `(x64_round_op| roundps)  => pure (mkConst ``AvxOperation.roundps,  some .W128, false)
+      | `(x64_round_op| roundpd)  => pure (mkConst ``AvxOperation.roundpd,  some .W128, false)
+      | `(x64_round_op| roundss)  => pure (mkConst ``AvxOperation.roundss,  some .W128, false)
+      | `(x64_round_op| roundsd)  => pure (mkConst ``AvxOperation.roundsd,  some .W128, false)
+      | `(x64_round_op| vroundps) => pure (mkConst ``AvxOperation.vroundps, none,       true)
+      | `(x64_round_op| vroundpd) => pure (mkConst ``AvxOperation.vroundpd, none,       true)
+      | _                         => throwErrorAt op "invalid rounding mnemonic"
+    mkAvxInstr (width? := width?) do
+      let imm ← elabImm imm
+      let src ← elabAvxRegOrMem src
+      let dst ← elabAvxReg dst
+      if no512 then checkAvx128or256
+      mkAppWidth mk #[dst, src, imm]
+  | `(x64_instr| $op:x64_vround_scalar_op $imm:x64_imm, $src2:x64_avx_operand, $src1:x64_avx_reg, $dst:x64_avx_reg) =>
+    let mk ← match op with
+      | `(x64_vround_scalar_op| vroundss) => pure (mkConst ``AvxOperation.vroundss)
+      | `(x64_vround_scalar_op| vroundsd) => pure (mkConst ``AvxOperation.vroundsd)
+      | _                                 => throwErrorAt op "invalid VEX scalar rounding mnemonic"
+    mkAvxInstr (width? := some .W128) do
+      let imm ← elabImm imm
+      let src2 ← elabAvxRegOrMem src2
+      let src1 ← elabAvxReg src1
+      let dst ← elabAvxReg dst
+      mkAppWidth mk #[dst, src1, src2, imm]
   | `(x64_instr| $op:x64_vmov_gp_op $src:x64_avx_reg, $dst:x64_avx_reg) =>
     let n ← evalVmovGpWidth op
     if n != .W64 then throwErrorAt op "vmovd takes no two xmm operands"

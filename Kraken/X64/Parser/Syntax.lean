@@ -242,6 +242,11 @@ declare_affixes fma_shape extends fma_packed
   | /-- Scalar single-precision floating-point (low 32 bits). -/          "ss"
   | /-- Scalar double-precision floating-point (low 64 bits). -/          "sd"
 
+declare_affixes xy
+  | /-- Operand width inferred from register source. -/                   ""
+  | /-- 128-bit source operand. -/                                        "x"
+  | /-- 256-bit source operand. -/                                        "y"
+
 /-- Binary ALU/move mnemonics taking `(src : Operand, dst : RegOrMem)`. -/
 declare_syntax_cat x64_bin_op (behavior := both)
 /-- Integer addition (`dst ← dst + src`). -/
@@ -385,6 +390,71 @@ syntax_affixed (suffixes := fma_order, fma_packed) "vfmaddsub" : x64_fma_op
 /-- Fused multiply-alternating subtract/add (packed only). -/
 syntax_affixed (suffixes := fma_order, fma_packed) "vfmsubadd" : x64_fma_op
 
+/-- 2-operand SSE/AVX floating-point conversion mnemonics (`src, dst`). -/
+declare_syntax_cat x64_avx_cvt_op (behavior := both)
+syntax &"cvtss2sd"   : x64_avx_cvt_op
+syntax &"cvtsd2ss"   : x64_avx_cvt_op
+syntax &"cvtdq2ps"   : x64_avx_cvt_op
+syntax &"cvtps2dq"   : x64_avx_cvt_op
+syntax &"cvttps2dq"  : x64_avx_cvt_op
+syntax &"vcvtdq2ps"  : x64_avx_cvt_op
+syntax &"vcvtps2dq"  : x64_avx_cvt_op
+syntax &"vcvttps2dq" : x64_avx_cvt_op
+syntax &"cvtdq2pd"   : x64_avx_cvt_op
+syntax &"cvtps2pd"   : x64_avx_cvt_op
+syntax &"vcvtdq2pd"  : x64_avx_cvt_op
+syntax &"vcvtps2pd"  : x64_avx_cvt_op
+syntax &"cvtpd2ps"   : x64_avx_cvt_op
+syntax &"cvtpd2dq"   : x64_avx_cvt_op
+syntax &"cvttpd2dq"  : x64_avx_cvt_op
+syntax &"vcvtph2ps"  : x64_avx_cvt_op
+
+/-- VEX narrowing conversion mnemonics with optional `x`/`y` source-width suffix. -/
+declare_syntax_cat x64_avx_narrow_op (behavior := both)
+syntax_affixed (suffixes := xy) "vcvtpd2ps"  : x64_avx_narrow_op
+syntax_affixed (suffixes := xy) "vcvtpd2dq"  : x64_avx_narrow_op
+syntax_affixed (suffixes := xy) "vcvttpd2dq" : x64_avx_narrow_op
+
+/-- 3-operand VEX scalar floating-point conversion mnemonics (`src2, src1, dst`). -/
+declare_syntax_cat x64_avx_cvt3_op (behavior := both)
+syntax &"vcvtss2sd" : x64_avx_cvt3_op
+syntax &"vcvtsd2ss" : x64_avx_cvt3_op
+
+/-- Scalar floating-point to GPR conversion mnemonics (`src, dst`, optional `l`/`q`). -/
+declare_syntax_cat x64_cvt2si_op (behavior := both)
+syntax_affixed (suffixes := lq) "cvtss2si"   : x64_cvt2si_op
+syntax_affixed (suffixes := lq) "cvttss2si"  : x64_cvt2si_op
+syntax_affixed (suffixes := lq) "cvtsd2si"   : x64_cvt2si_op
+syntax_affixed (suffixes := lq) "cvttsd2si"  : x64_cvt2si_op
+syntax_affixed (suffixes := lq) "vcvtss2si"  : x64_cvt2si_op
+syntax_affixed (suffixes := lq) "vcvttss2si" : x64_cvt2si_op
+syntax_affixed (suffixes := lq) "vcvtsd2si"  : x64_cvt2si_op
+syntax_affixed (suffixes := lq) "vcvttsd2si" : x64_cvt2si_op
+
+/-- Legacy scalar GPR/memory to floating-point conversion mnemonics (`src, dst`, optional `l`/`q`). -/
+declare_syntax_cat x64_cvtsi2s_op (behavior := both)
+syntax_affixed (suffixes := lq) "cvtsi2ss" : x64_cvtsi2s_op
+syntax_affixed (suffixes := lq) "cvtsi2sd" : x64_cvtsi2s_op
+
+/-- VEX scalar GPR/memory to floating-point conversion mnemonics (`src2, src1, dst`, optional `l`/`q`). -/
+declare_syntax_cat x64_vcvtsi2s_op (behavior := both)
+syntax_affixed (suffixes := lq) "vcvtsi2ss" : x64_vcvtsi2s_op
+syntax_affixed (suffixes := lq) "vcvtsi2sd" : x64_vcvtsi2s_op
+
+/-- 2-operand SSE4.1/AVX floating-point rounding mnemonics (`$imm, src, dst`). -/
+declare_syntax_cat x64_round_op (behavior := both)
+syntax &"roundps"  : x64_round_op
+syntax &"roundpd"  : x64_round_op
+syntax &"roundss"  : x64_round_op
+syntax &"roundsd"  : x64_round_op
+syntax &"vroundps" : x64_round_op
+syntax &"vroundpd" : x64_round_op
+
+/-- 3-operand VEX scalar floating-point rounding mnemonics (`$imm, src2, src1, dst`). -/
+declare_syntax_cat x64_vround_scalar_op (behavior := both)
+syntax &"vroundss" : x64_vround_scalar_op
+syntax &"vroundsd" : x64_vround_scalar_op
+
 /-- Shift and rotate mnemonics (1- or 2-operand forms). -/
 declare_syntax_cat x64_shift_op (behavior := both)
 /-- Shift logical left. -/
@@ -471,6 +541,15 @@ syntax withPosition(&"vpaddd" ppSpace lineEq x64_avx_operand ", " lineEq x64_avx
 syntax withPosition(x64_avx_imm_op ppSpace lineEq x64_imm ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
 syntax withPosition(&"vpternlogd" ppSpace lineEq x64_imm ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
 syntax withPosition(x64_fma_op ppSpace lineEq x64_avx_operand ", " lineEq x64_avx_reg ", " lineEq x64_avx_reg) : x64_instr
+syntax withPosition(x64_avx_cvt_op ppSpace lineEq x64_avx_operand ", " lineEq x64_avx_reg) : x64_instr
+syntax withPosition(x64_avx_narrow_op ppSpace lineEq x64_avx_operand ", " lineEq x64_avx_reg) : x64_instr
+syntax withPosition(x64_avx_cvt3_op ppSpace lineEq x64_avx_operand ", " lineEq x64_avx_reg ", " lineEq x64_avx_reg) : x64_instr
+syntax withPosition(x64_cvt2si_op ppSpace lineEq x64_avx_operand ", " lineEq x64_reg) : x64_instr
+syntax withPosition(x64_cvtsi2s_op ppSpace lineEq x64_operand ", " lineEq x64_avx_reg) : x64_instr
+syntax withPosition(x64_vcvtsi2s_op ppSpace lineEq x64_operand ", " lineEq x64_avx_reg ", " lineEq x64_avx_reg) : x64_instr
+syntax withPosition(&"vcvtps2ph" ppSpace lineEq x64_imm ", " lineEq x64_avx_reg ", " lineEq x64_avx_operand) : x64_instr
+syntax withPosition(x64_round_op ppSpace lineEq x64_imm ", " lineEq x64_avx_operand ", " lineEq x64_avx_reg) : x64_instr
+syntax withPosition(x64_vround_scalar_op ppSpace lineEq x64_imm ", " lineEq x64_avx_operand ", " lineEq x64_avx_reg ", " lineEq x64_avx_reg) : x64_instr
 syntax (priority := low) withPosition(x64_vmov_gp_op ppSpace lineEq x64_avx_reg ", " lineEq x64_avx_reg) : x64_instr
 syntax withPosition(x64_vmov_gp_op ppSpace lineEq x64_avx_reg ", " lineEq x64_operand) : x64_instr
 syntax withPosition(x64_vmov_gp_op ppSpace lineEq x64_operand ", " lineEq x64_avx_reg) : x64_instr

@@ -126,6 +126,11 @@ def operation {w} (aw : Width) (op : Operation w) : String :=
 
 def avxOperation {w} (aw : Width) (op : AvxOperation w) : String :=
   let two (mn : String) {w} (d x : AvxRegOrMem w) := s!"{mn} {avxRm aw x}, {avxRm aw d}"
+  let reg2 (mn : String) {wd ws} (d : AvxReg wd) (x : AvxRegOrMem ws) := s!"{mn} {avxRm aw x}, {avxReg d}"
+  let narrow (mn : String) (d : AvxReg .W128) (x : AvxRegOrMem w) :=
+    let s := if x matches .mem _ then (if w == .W128 then "x" else "y") else ""
+    s!"{mn}{s} {avxRm aw x}, {avxReg d}"
+  let siSfx {gw} (x : RegOrMem gw) := if x matches .mem _ then suffix gw else ""
   match op with
   | .movups d x => two "movups" d x
   | .vmovups d x => two "vmovups" d x
@@ -154,6 +159,48 @@ def avxOperation {w} (aw : Width) (op : AvxOperation w) : String :=
   | .vpsrld d x i => s!"vpsrld ${const i}, {avxRm aw x}, {avxRm aw d}"
   | .vpternlogd d b c i => s!"vpternlogd ${const i}, {avxRm aw c}, {avxRm aw b}, {avxRm aw d}"
   | .fma kind order shape d s2 s3 => s!"v{kind}{order}{shape} {avxRm aw s3}, {avxReg s2}, {avxReg d}"
+  | .cvtss2sd d x => reg2 "cvtss2sd" d x
+  | .cvtsd2ss d x => reg2 "cvtsd2ss" d x
+  | .vcvtss2sd d s1 s2 => s!"vcvtss2sd {avxRm aw s2}, {avxReg s1}, {avxReg d}"
+  | .vcvtsd2ss d s1 s2 => s!"vcvtsd2ss {avxRm aw s2}, {avxReg s1}, {avxReg d}"
+  | .cvtdq2ps d x => reg2 "cvtdq2ps" d x
+  | .cvtps2dq d x => reg2 "cvtps2dq" d x
+  | .cvttps2dq d x => reg2 "cvttps2dq" d x
+  | .vcvtdq2ps d x => reg2 "vcvtdq2ps" d x
+  | .vcvtps2dq d x => reg2 "vcvtps2dq" d x
+  | .vcvttps2dq d x => reg2 "vcvttps2dq" d x
+  | .cvtdq2pd d x => reg2 "cvtdq2pd" d x
+  | .cvtps2pd d x => reg2 "cvtps2pd" d x
+  | .vcvtdq2pd d x => reg2 "vcvtdq2pd" d x
+  | .vcvtps2pd d x => reg2 "vcvtps2pd" d x
+  | .cvtpd2ps d x => reg2 "cvtpd2ps" d x
+  | .cvtpd2dq d x => reg2 "cvtpd2dq" d x
+  | .cvttpd2dq d x => reg2 "cvttpd2dq" d x
+  | .vcvtpd2ps d x => narrow "vcvtpd2ps" d x
+  | .vcvtpd2dq d x => narrow "vcvtpd2dq" d x
+  | .vcvttpd2dq d x => narrow "vcvttpd2dq" d x
+  | .cvtss2si _ d x => s!"cvtss2si {avxRm aw x}, {reg d}"
+  | .cvttss2si _ d x => s!"cvttss2si {avxRm aw x}, {reg d}"
+  | .cvtsd2si _ d x => s!"cvtsd2si {avxRm aw x}, {reg d}"
+  | .cvttsd2si _ d x => s!"cvttsd2si {avxRm aw x}, {reg d}"
+  | .vcvtss2si _ d x => s!"vcvtss2si {avxRm aw x}, {reg d}"
+  | .vcvttss2si _ d x => s!"vcvttss2si {avxRm aw x}, {reg d}"
+  | .vcvtsd2si _ d x => s!"vcvtsd2si {avxRm aw x}, {reg d}"
+  | .vcvttsd2si _ d x => s!"vcvttsd2si {avxRm aw x}, {reg d}"
+  | .cvtsi2ss _ d x => s!"cvtsi2ss{siSfx x} {rm aw x}, {avxReg d}"
+  | .cvtsi2sd _ d x => s!"cvtsi2sd{siSfx x} {rm aw x}, {avxReg d}"
+  | .vcvtsi2ss _ d s1 s2 => s!"vcvtsi2ss{siSfx s2} {rm aw s2}, {avxReg s1}, {avxReg d}"
+  | .vcvtsi2sd _ d s1 s2 => s!"vcvtsi2sd{siSfx s2} {rm aw s2}, {avxReg s1}, {avxReg d}"
+  | .vcvtph2ps d x => reg2 "vcvtph2ps" d x
+  | .vcvtps2ph d x i => s!"vcvtps2ph ${const i}, {avxReg x}, {avxRm aw d}"
+  | .roundps d x i => s!"roundps ${const i}, {avxRm aw x}, {avxReg d}"
+  | .roundpd d x i => s!"roundpd ${const i}, {avxRm aw x}, {avxReg d}"
+  | .roundss d x i => s!"roundss ${const i}, {avxRm aw x}, {avxReg d}"
+  | .roundsd d x i => s!"roundsd ${const i}, {avxRm aw x}, {avxReg d}"
+  | .vroundps d x i => s!"vroundps ${const i}, {avxRm aw x}, {avxReg d}"
+  | .vroundpd d x i => s!"vroundpd ${const i}, {avxRm aw x}, {avxReg d}"
+  | .vroundss d s1 s2 i => s!"vroundss ${const i}, {avxRm aw s2}, {avxReg s1}, {avxReg d}"
+  | .vroundsd d s1 s2 i => s!"vroundsd ${const i}, {avxRm aw s2}, {avxReg s1}, {avxReg d}"
 
 def instr : Instr → String
   | .regular aw _ op => operation aw op

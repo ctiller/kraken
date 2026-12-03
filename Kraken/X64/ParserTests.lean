@@ -1082,6 +1082,184 @@ info: avx Width.W64 AvxWidth.W256
 #guard_msgs in
 #check (Instr.avx .W64 .W256 (.fma .fmadd .o132 .ss (.ymm .mm0) (.ymm .mm1) (.avx (.ymm .mm2))) : Instr)
 
+-- Floating-point conversions, F16C, and rounding: parsing & canonical delaboration.
+/--
+info: ⸨prog|
+  cvtss2sd %xmm1, %xmm0
+  cvtss2sd 4(%rsp), %xmm0
+  cvtsd2ss 8(%rsp), %xmm1
+  vcvtss2sd %xmm2, %xmm1, %xmm0
+  vcvtsd2ss 8(%rsp), %xmm1, %xmm0
+  cvtdq2ps (%rsp), %xmm0
+  cvtps2dq %xmm1, %xmm2
+  cvttps2dq (%rsp), %xmm3
+  vcvtdq2ps %ymm1, %ymm2
+  vcvtps2dq (%rsp), %ymm3
+  vcvttps2dq %zmm4, %zmm5
+  cvtdq2pd 8(%rsp), %xmm0
+  cvtps2pd %xmm1, %xmm2
+  vcvtdq2pd (%rsp), %ymm0
+  vcvtps2pd %xmm1, %ymm2
+  cvtpd2ps (%rsp), %xmm0
+  cvtpd2dq %xmm1, %xmm2
+  cvttpd2dq (%rsp), %xmm3
+  vcvtpd2ps %xmm1, %xmm0
+  vcvtpd2ps %ymm1, %xmm0
+  vcvtpd2psx (%rsp), %xmm0
+  vcvtpd2psy (%rsp), %xmm0
+  vcvtpd2dqx (%rsp), %xmm1
+  vcvtpd2dqy (%rsp), %xmm2
+  vcvttpd2dqx (%rsp), %xmm3
+  vcvttpd2dqy (%rsp), %xmm4
+  cvtss2si %xmm0, %eax
+  cvtss2si 4(%rsp), %rax
+  cvttss2si %xmm1, %ebx
+  cvtsd2si 8(%rsp), %rcx
+  cvttsd2si %xmm2, %edx
+  vcvtss2si %xmm0, %r8d
+  vcvttss2si 4(%rsp), %r9
+  vcvtsd2si %xmm1, %r10d
+  vcvttsd2si 8(%rsp), %r11
+  cvtsi2ss %eax, %xmm0
+  cvtsi2ss %rax, %xmm1
+  cvtsi2ssl (%rsp), %xmm2
+  cvtsi2ssl (%rsp), %xmm3
+  cvtsi2ssq (%rsp), %xmm4
+  cvtsi2sd %ebx, %xmm5
+  cvtsi2sdl (%rsp), %xmm6
+  cvtsi2sdq (%rsp), %xmm7
+  vcvtsi2ss %ecx, %xmm1, %xmm0
+  vcvtsi2ssl (%rsp), %xmm1, %xmm0
+  vcvtsi2ssq (%rsp), %xmm1, %xmm0
+  vcvtsi2sd %rdx, %xmm2, %xmm3
+  vcvtsi2sdl (%rsp), %xmm2, %xmm3
+  vcvtsi2sdq (%rsp), %xmm2, %xmm3
+  vcvtph2ps (%rsp), %xmm0
+  vcvtph2ps %xmm1, %ymm2
+  vcvtps2ph $0, %xmm0, %xmm1
+  vcvtps2ph $3, %ymm0, 16(%rsp)
+  roundps $0, (%rsp), %xmm0
+  roundpd $1, %xmm1, %xmm2
+  roundss $2, 4(%rsp), %xmm3
+  roundsd $3, %xmm4, %xmm5
+  vroundps $8, (%rsp), %ymm6
+  vroundpd $9, %ymm7, %ymm8
+  vroundss $10, 4(%rsp), %xmm1, %xmm0
+  vroundsd $11, %xmm2, %xmm1, %xmm0⸩ : List _root_.Directive
+-/
+#guard_msgs in
+#check ⸨prog|
+  cvtss2sd %xmm1, %xmm0
+  cvtss2sd 4(%rsp), %xmm0
+  cvtsd2ss 8(%rsp), %xmm1
+  vcvtss2sd %xmm2, %xmm1, %xmm0
+  vcvtsd2ss 8(%rsp), %xmm1, %xmm0
+  cvtdq2ps (%rsp), %xmm0
+  cvtps2dq %xmm1, %xmm2
+  cvttps2dq (%rsp), %xmm3
+  vcvtdq2ps %ymm1, %ymm2
+  vcvtps2dq (%rsp), %ymm3
+  vcvttps2dq %zmm4, %zmm5
+  cvtdq2pd 8(%rsp), %xmm0
+  cvtps2pd %xmm1, %xmm2
+  vcvtdq2pd (%rsp), %ymm0
+  vcvtps2pd %xmm1, %ymm2
+  cvtpd2ps (%rsp), %xmm0
+  cvtpd2dq %xmm1, %xmm2
+  cvttpd2dq (%rsp), %xmm3
+  vcvtpd2psx %xmm1, %xmm0
+  vcvtpd2psy %ymm1, %xmm0
+  vcvtpd2psx (%rsp), %xmm0
+  vcvtpd2psy (%rsp), %xmm0
+  vcvtpd2dqx (%rsp), %xmm1
+  vcvtpd2dqy (%rsp), %xmm2
+  vcvttpd2dqx (%rsp), %xmm3
+  vcvttpd2dqy (%rsp), %xmm4
+  cvtss2sil %xmm0, %eax
+  cvtss2siq 4(%rsp), %rax
+  cvttss2si %xmm1, %ebx
+  cvtsd2si 8(%rsp), %rcx
+  cvttsd2si %xmm2, %edx
+  vcvtss2sil %xmm0, %r8d
+  vcvttss2siq 4(%rsp), %r9
+  vcvtsd2si %xmm1, %r10d
+  vcvttsd2si 8(%rsp), %r11
+  cvtsi2ssl %eax, %xmm0
+  cvtsi2ssq %rax, %xmm1
+  cvtsi2ss (%rsp), %xmm2
+  cvtsi2ssl (%rsp), %xmm3
+  cvtsi2ssq (%rsp), %xmm4
+  cvtsi2sd %ebx, %xmm5
+  cvtsi2sd (%rsp), %xmm6
+  cvtsi2sdq (%rsp), %xmm7
+  vcvtsi2ss %ecx, %xmm1, %xmm0
+  vcvtsi2ss (%rsp), %xmm1, %xmm0
+  vcvtsi2ssq (%rsp), %xmm1, %xmm0
+  vcvtsi2sdq %rdx, %xmm2, %xmm3
+  vcvtsi2sdl (%rsp), %xmm2, %xmm3
+  vcvtsi2sdq (%rsp), %xmm2, %xmm3
+  vcvtph2ps (%rsp), %xmm0
+  vcvtph2ps %xmm1, %ymm2
+  vcvtps2ph $0, %xmm0, %xmm1
+  vcvtps2ph $3, %ymm0, 16(%rsp)
+  roundps $0, (%rsp), %xmm0
+  roundpd $1, %xmm1, %xmm2
+  roundss $2, 4(%rsp), %xmm3
+  roundsd $3, %xmm4, %xmm5
+  vroundps $8, (%rsp), %ymm6
+  vroundpd $9, %ymm7, %ymm8
+  vroundss $10, 4(%rsp), %xmm1, %xmm0
+  vroundsd $11, %xmm2, %xmm1, %xmm0
+⸩
+
+-- Error cases for conversions, F16C, and rounding.
+/-- error: could not infer operand width -/
+#guard_msgs in
+#check ⸨prog| vcvtpd2ps (%rsp), %xmm0 ⸩
+
+/-- error: type error: w128 != w256 -/
+#guard_msgs in
+#check ⸨prog| vcvtpd2psx %ymm1, %xmm0 ⸩
+
+/-- error: type error: w128 != w256 -/
+#guard_msgs in
+#check ⸨prog| vcvtdq2pd %ymm0, %ymm1 ⸩
+
+/-- error: type error: w128 != w256 -/
+#guard_msgs in
+#check ⸨prog| vcvtps2ph $0, %ymm0, %ymm1 ⸩
+
+/-- error: instruction requires 32- or 64-bit integer operand -/
+#guard_msgs in
+#check ⸨prog| cvtss2si %xmm0, %ax ⸩
+
+/-- error: type error: w32 != w64 -/
+#guard_msgs in
+#check ⸨prog| cvtsi2ssl %rax, %xmm0 ⸩
+
+/-- error: instruction requires 128- or 256-bit operands -/
+#guard_msgs in
+#check ⸨prog| vroundps $0, %zmm0, %zmm1 ⸩
+
+-- Antiquotations in conversion / rounding instructions.
+variable (av256 : AvxRegOrMem .W256) (rm32 : RegOrMem .W32) (r64 : Reg .W64) (v256 : AvxReg .W256) in
+/--
+info: ⸨prog|
+  vcvtpd2ps ❰av256❱, %xmm0
+  cvtsi2sd ❰rm32❱, %xmm0
+  cvtss2si %xmm0, %❰r64❱
+  vcvtps2ph $0, %❰v256❱, (%rsp)
+  vroundps $1, (%rax), %❰v256❱⸩ : List _root_.Directive
+-/
+#guard_msgs in
+#check ⸨prog|
+  vcvtpd2ps ❰av256❱, %xmm0
+  cvtsi2sd ❰rm32❱, %xmm0
+  cvtss2si %xmm0, %❰r64❱
+  vcvtps2ph $0, %❰v256❱, (%rsp)
+  vroundps $1, (%rax), %❰v256❱
+⸩
+
 end sse_and_vex
 
 end Tests
