@@ -942,8 +942,27 @@ set_option maxHeartbeats 1000000
     let rsp := s.regs.get64 .rsp
     s.load rsp .W64 (fun ra s =>
     jmp (.ofBitVec ra) { s with regs := s.regs.set64 .rsp (rsp + 8) })
+  | .clc => next { s with status := { s.status with cf := false } }
+  | .stc => next { s with status := { s.status with cf := true } }
+  | .cmc => next { s with status := { s.status with cf := !s.status.cf } }
   | .cld => next { s with df := false }
   | .std => next { s with df := true }
+  -- Intel SDM Vol. 2A (LAHF): AH := RFLAGS(SF:ZF:0:AF:0:PF:1:CF).
+  | .lahf =>
+    let f := s.status
+    let ah : BitVec 8 :=
+      BitVec.ofBool f.sf ++ BitVec.ofBool f.zf ++ 0#1 ++ BitVec.ofBool f.af ++
+      0#1 ++ BitVec.ofBool f.pf ++ 1#1 ++ BitVec.ofBool f.cf
+    next (s.setReg .ah ah)
+  -- Intel SDM Vol. 2B (SAHF): RFLAGS(SF:ZF:0:AF:0:PF:1:CF) := AH; OF and DF are unaffected.
+  | .sahf =>
+    let ah := s.regs.get .ah
+    next { s with status := { s.status with
+      cf := ah.getLsbD 0
+      pf := ah.getLsbD 2
+      af := ah.getLsbD 4
+      zf := ah.getLsbD 6
+      sf := ah.getLsbD 7 } }
   | nop _ | nopalign _ _ => next s
 
 -- AVX Operations Interpreter

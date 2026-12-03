@@ -71,6 +71,27 @@ private def busy : MachineData :=
 #guard (runOp .std busy >>= runOp .std) == some { busy with df := true }
 #guard (runOp .std busy >>= runOp .cld) == some busy
 
+/-! `clc`/`stc`/`cmc` write only CF; `lahf`/`sahf` transfer SF:ZF:0:AF:0:PF:1:CF via `%ah`. -/
+
+#guard runOp .clc busy == some { busy with status := { busy.status with cf := false } }
+#guard runOp .stc { busy with status := { busy.status with cf := false } } == some busy
+#guard runOp .cmc busy == some { busy with status := { busy.status with cf := false } }
+#guard (runOp .cmc busy >>= runOp .cmc) == some busy
+
+#guard runOp .lahf { busy with regs := { rax := 0x11223344556677aa }, df := true } ==
+  some { busy with regs := { rax := 0x112233445566d7aa }, df := true }
+#guard runOp .lahf { s with regs := { rax := 0x112233445566ff55 } } ==
+  some { s with regs := { rax := 0x1122334455660255 } }
+
+#guard runOp .sahf { s with regs := { rax := 0x112233445566ff55 }, df := true } ==
+  some { s with regs := { rax := 0x112233445566ff55 }, status := .mk true true true true true false, df := true }
+#guard runOp .sahf { busy with regs := { rax := 0x1122334455660055 }, df := true } ==
+  some { busy with regs := { rax := 0x1122334455660055 }, status := .mk false false false false false true, df := true }
+#guard runOp .sahf { s with regs := { rax := 0x5500 } } ==
+  some { s with regs := { rax := 0x5500 }, status := .mk true true true true false false }
+#guard runOp .sahf { s with regs := { rax := 0xaa00 } } ==
+  some { s with regs := { rax := 0xaa00 }, status := .mk false false false false true false }
+
 #guard match ConstExpr.interp (.add (.label "missing") (.int64 4)) ⟨0, 5⟩ (fun _ => .done ⟨s, 0⟩) with
   | .resolve_label l _ => l == "missing"
   | _ => false

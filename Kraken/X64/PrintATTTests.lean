@@ -59,7 +59,7 @@ def corpus : List String := [
   "rolq $1, %rax", "rorb %cl, %al", "rclq $1, %rax", "rcrl %cl, (%rsp)",
   "bswap %eax", "bswapq %rax",
   -- flag control
-  "cld", "std",
+  "clc", "stc", "cmc", "cld", "std", "lahf", "sahf",
   -- control flow
   "foo:\n  jmp foo", "je foo", "jne .L1", "jb foo", "jae foo", "ja foo", "jbe foo",
   "jl foo", "jle foo", "call foo", "call %rax", "jmp %rax",

@@ -233,8 +233,13 @@ inductive Operation (w : Width)
   | rcr  (_ : Dst w) (_ : ShiftCountExpr)
   | bswap  (dst : Reg w) -- (_ : w = .W32 ∨ w = .W64)
   -- Flag control
+  | clc
+  | stc
+  | cmc
   | cld
   | std
+  | lahf
+  | sahf
   -- Control flow
   | jcc (cc : CondCode) (target : Label)
   | jmp (target : RelRegOrMem)

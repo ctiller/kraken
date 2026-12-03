@@ -459,8 +459,13 @@ syntax withPosition(&"addr32" ppSpace lineEq x64_string_op) : x64_instr
 syntax withPosition(&"addr32" ppSpace lineEq &"rep" ppSpace lineEq x64_string_op) : x64_instr
 syntax &"ret"  : x64_instr
 syntax &"retq" : x64_instr
+syntax &"clc"  : x64_instr
+syntax &"stc"  : x64_instr
+syntax &"cmc"  : x64_instr
 syntax &"cld"  : x64_instr
 syntax &"std"  : x64_instr
+syntax &"lahf" : x64_instr
+syntax &"sahf" : x64_instr
 syntax withPosition(&"call"  ppSpace lineEq x64_operand) : x64_instr
 syntax withPosition(&"callq" ppSpace lineEq x64_operand) : x64_instr
 syntax withPosition(&"jmp"   ppSpace lineEq x64_operand) : x64_instr

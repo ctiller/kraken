@@ -852,7 +852,7 @@ info: ⸨prog|
 
 end antiquotations
 
--- Test: flag control instructions (`cld`/`std`), string parser and `⸨prog| ⸩` syntax
+-- Test: flag control instructions (`clc`/`stc`/`cmc`/`cld`/`std`/`lahf`/`sahf`), string parser and `⸨prog| ⸩` syntax
 /--
 info: ⸨prog|
   cld
@@ -871,6 +871,40 @@ info: ⸨prog|
 -/
 #guard_msgs (whitespace := lax) in
 #check ⸨prog| cld; std ⸩
+
+/--
+info: ⸨prog|
+  clc
+  stc
+  cmc
+  lahf
+  sahf⸩ : List _root_.Directive
+-/
+#guard_msgs (whitespace := lax) in
+#check ⸨prog|
+clc
+stc
+cmc
+lahf
+sahf
+⸩
+
+/--
+info: ⸨prog|
+  clc
+  stc
+  cmc
+  lahf
+  sahf⸩ : List _root_.Directive
+-/
+#guard_msgs (whitespace := lax) in
+#check ⸨prog| clc; stc; cmc; lahf; sahf ⸩
+
+#guard ⸨instr| clc ⸩ = Instr.regular .W64 .W64 .clc
+#guard ⸨instr| stc ⸩ = Instr.regular .W64 .W64 .stc
+#guard ⸨instr| cmc ⸩ = Instr.regular .W64 .W64 .cmc
+#guard ⸨instr| lahf ⸩ = Instr.regular .W64 .W64 .lahf
+#guard ⸨instr| sahf ⸩ = Instr.regular .W64 .W64 .sahf
 
 section string_instructions
 
