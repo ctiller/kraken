@@ -304,6 +304,63 @@ end Sha256
 def BitVec.mapLanes {w : Nat} (c : Nat) (f : BitVec c → BitVec c) (a : BitVec w) : BitVec w :=
   BitVec.ofLanes w c fun i => f (a.lane c i)
 
+/-- `v` saturated to the signed range of `k` bits. -/
+def BitVec.satSigned (k : Nat) (v : Int) : BitVec k :=
+  .ofInt k (max (-(2 ^ (k - 1) : Int)) (min ((2 ^ (k - 1) : Int) - 1) v))
+
+/-- `v` saturated to the unsigned range of `k` bits. -/
+def BitVec.satUnsigned (k : Nat) (v : Int) : BitVec k :=
+  .ofInt k (max 0 (min ((2 ^ k : Int) - 1) v))
+
+/-- Unsigned rounded average `(a + b + 1) >>> 1` of two `k`-bit integers. -/
+def BitVec.pavg {k : Nat} (a b : BitVec k) : BitVec k :=
+  .ofNat k ((a.toNat + b.toNat + 1) / 2)
+
+/-- `a` negated, zeroed, or kept, as `b` is negative, zero, or positive. -/
+def BitVec.psign {k : Nat} (a b : BitVec k) : BitVec k :=
+  if b.toInt < 0 then -a else if b == 0 then 0 else a
+
+/-- Sums of absolute unsigned byte differences, eight bytes per 64-bit lane. -/
+def BitVec.sadBytes {w : Nat} (a b : BitVec w) : BitVec w :=
+  BitVec.ofLanes w 64 fun i =>
+    let sum := (List.range 8).foldl (fun acc j =>
+      let x := (a.lane 8 (i * 8 + j)).toNat
+      let y := (b.lane 8 (i * 8 + j)).toNat
+      acc + if x ≥ y then x - y else y - x) 0
+    BitVec.ofNat 64 sum
+
+/-- Multiple packed sums of absolute byte differences, per 128-bit lane.
+Lane `l` uses `imm[3l+2]` for `a`'s 4-byte block offset and `imm[3l+1:3l]` for `b`'s (Intel SDM Vol. 2B). -/
+def BitVec.mpsadbw {w : Nat} (a b : BitVec w) (imm : BitVec 8) : BitVec w :=
+  BitVec.ofLanes w 128 fun laneIdx =>
+    let a128 := a.lane 128 laneIdx
+    let b128 := b.lane 128 laneIdx
+    let aOff := if (imm.toNat >>> (laneIdx * 3 + 2)) &&& 1 == 1 then 4 else 0
+    let bOff := ((imm.toNat >>> (laneIdx * 3)) &&& 3) * 4
+    BitVec.ofLanes 128 16 fun i =>
+      let sum := (List.range 4).foldl (fun acc j =>
+        let x := (a128.lane 8 (aOff + i + j)).toNat
+        let y := (b128.lane 8 (bOff + j)).toNat
+        acc + if x ≥ y then x - y else y - x) 0
+      BitVec.ofNat 16 sum
+
+/-- Horizontal binary operation within each 128-bit lane: low half from adjacent pairs of `a`,
+high half from adjacent pairs of `b`. -/
+def BitVec.horizBinOp {w : Nat} (c : Nat) (op : BitVec c → BitVec c → BitVec c) (a b : BitVec w) : BitVec w :=
+  BitVec.ofLanes w 128 fun laneIdx =>
+    let a128 := a.lane 128 laneIdx
+    let b128 := b.lane 128 laneIdx
+    let half := 128 / (2 * c)
+    BitVec.ofLanes 128 c fun i =>
+      if i < half then op (a128.lane c (2 * i)) (a128.lane c (2 * i + 1))
+      else op (b128.lane c (2 * (i - half))) (b128.lane c (2 * (i - half) + 1))
+
+/-- Horizontal unsigned 16-bit minimum across the low 128 bits: word 0 is the minimum value,
+bits 18:16 hold the lowest index attaining it, and all higher bits are zero. -/
+def BitVec.horizMinPosUW {w : Nat} (a : BitVec w) : BitVec w :=
+  let best := (List.range 8).foldl (fun m i => min m ((a.lane 16 i).toNat * 8 + i)) (0x10000 * 8)
+  (BitVec.ofNat 3 (best % 8) ++ BitVec.ofNat 16 (best / 8)).zeroExtend w
+
 /-- Any bitwise function of three vectors, given by its truth table.
 
 Bit `4x + 2y + z` of `imm` is the output for input bits `x` of `a`, `y` of `b`, and `z` of `c`. -/
@@ -950,6 +1007,18 @@ set_option maxHeartbeats 1000000
 def AvxOperation.interp [address_size : AddressSize]
   {w} (i : AvxOperation w) (p : Std.Rco Int64) (s : MachineData)
   (next : MachineData → Effects) : Effects :=
+  let legacyBin (dst : AvxReg w) (src : AvxRegOrMem w) (f : w.type → w.type → w.type) : Effects :=
+    src.interp s p (checkAlign := true) fun b s =>
+      next (s.setAvxLegacyReg dst (f (s.zmms.get dst) b))
+  let legacyUn (dst : AvxReg w) (src : AvxRegOrMem w) (f : w.type → w.type) : Effects :=
+    src.interp s p (checkAlign := true) fun a s =>
+      next (s.setAvxLegacyReg dst (f a))
+  let vexBin (dst src1 : AvxReg w) (src2 : AvxRegOrMem w) (f : w.type → w.type → w.type) : Effects :=
+    src2.interp s p fun b s =>
+      next (s.setAvxReg dst (f (s.zmms.get src1) b))
+  let vexUn (dst : AvxReg w) (src : AvxRegOrMem w) (f : w.type → w.type) : Effects :=
+    src.interp s p fun a s =>
+      next (s.setAvxReg dst (f a))
 match i with
   | .movups dst src => src.interp s p (fun val s => s.setAvxLegacy dst val p next)
   | .vmovups dst src => src.interp s p (fun val s => s.setAvx dst val p next)
@@ -970,10 +1039,45 @@ match i with
   | .movdqa dst src =>
     src.interp s p (checkAlign := true)
       (fun val s => s.setAvxLegacy dst val p (checkAlign := true) next)
+  | .paddb dst src => legacyBin dst src (BitVec.packedBinOp 8 (· + ·))
+  | .paddw dst src => legacyBin dst src (BitVec.packedBinOp 16 (· + ·))
   | .paddd dst src =>
     src.interp s p (checkAlign := true) (fun a s =>
     dst.interp s p (fun b s =>
       s.setAvxLegacy dst (BitVec.packedBinOp 32 (· + ·) b a) p next))
+  | .paddq dst src => legacyBin dst src (BitVec.packedBinOp 64 (· + ·))
+  | .psubb dst src => legacyBin dst src (BitVec.packedBinOp 8 (· - ·))
+  | .psubw dst src => legacyBin dst src (BitVec.packedBinOp 16 (· - ·))
+  | .psubd dst src => legacyBin dst src (BitVec.packedBinOp 32 (· - ·))
+  | .psubq dst src => legacyBin dst src (BitVec.packedBinOp 64 (· - ·))
+  | .paddsb dst src => legacyBin dst src (BitVec.packedBinOp 8 fun a b => .satSigned 8 (a.toInt + b.toInt))
+  | .paddsw dst src => legacyBin dst src (BitVec.packedBinOp 16 fun a b => .satSigned 16 (a.toInt + b.toInt))
+  | .paddusb dst src => legacyBin dst src (BitVec.packedBinOp 8 fun a b => .satUnsigned 8 ((a.toNat : Int) + (b.toNat : Int)))
+  | .paddusw dst src => legacyBin dst src (BitVec.packedBinOp 16 fun a b => .satUnsigned 16 ((a.toNat : Int) + (b.toNat : Int)))
+  | .psubsb dst src => legacyBin dst src (BitVec.packedBinOp 8 fun a b => .satSigned 8 (a.toInt - b.toInt))
+  | .psubsw dst src => legacyBin dst src (BitVec.packedBinOp 16 fun a b => .satSigned 16 (a.toInt - b.toInt))
+  | .psubusb dst src => legacyBin dst src (BitVec.packedBinOp 8 fun a b => .satUnsigned 8 ((a.toNat : Int) - (b.toNat : Int)))
+  | .psubusw dst src => legacyBin dst src (BitVec.packedBinOp 16 fun a b => .satUnsigned 16 ((a.toNat : Int) - (b.toNat : Int)))
+  | .pavgb dst src => legacyBin dst src (BitVec.packedBinOp 8 BitVec.pavg)
+  | .pavgw dst src => legacyBin dst src (BitVec.packedBinOp 16 BitVec.pavg)
+  | .pabsb dst src => legacyUn dst src (BitVec.mapLanes 8 BitVec.abs)
+  | .pabsw dst src => legacyUn dst src (BitVec.mapLanes 16 BitVec.abs)
+  | .pabsd dst src => legacyUn dst src (BitVec.mapLanes 32 BitVec.abs)
+  | .psignb dst src => legacyBin dst src (BitVec.packedBinOp 8 BitVec.psign)
+  | .psignw dst src => legacyBin dst src (BitVec.packedBinOp 16 BitVec.psign)
+  | .psignd dst src => legacyBin dst src (BitVec.packedBinOp 32 BitVec.psign)
+  | .psadbw dst src => legacyBin dst src BitVec.sadBytes
+  | .mpsadbw dst src imm =>
+    src.interp s p (checkAlign := true) fun b s =>
+    imm.interp p fun imm =>
+      next (s.setAvxLegacyReg dst ((s.zmms.get dst).mpsadbw b (imm.toBitVec.take 8)))
+  | .phaddw dst src => legacyBin dst src (BitVec.horizBinOp 16 (· + ·))
+  | .phaddd dst src => legacyBin dst src (BitVec.horizBinOp 32 (· + ·))
+  | .phaddsw dst src => legacyBin dst src (BitVec.horizBinOp 16 fun a b => .satSigned 16 (a.toInt + b.toInt))
+  | .phsubw dst src => legacyBin dst src (BitVec.horizBinOp 16 (· - ·))
+  | .phsubd dst src => legacyBin dst src (BitVec.horizBinOp 32 (· - ·))
+  | .phsubsw dst src => legacyBin dst src (BitVec.horizBinOp 16 fun a b => .satSigned 16 (a.toInt - b.toInt))
+  | .phminposuw dst src => legacyUn dst src BitVec.horizMinPosUW
   | .pshufb dst src =>
     src.interp s p (checkAlign := true) (fun m s =>
     dst.interp s p (fun a s =>
@@ -997,6 +1101,41 @@ match i with
   | .vmovOut n dst src => s.set dst ((s.zmms.get src).take n.bits) p next
   | .vmovq dst src => next (s.setAvxReg dst (((s.zmms.get src).take 64).zeroExtend _))
   | .vzeroupper => next { s with zmms := s.zmms.zeroUpper }
+  | .vpaddb dst src1 src2 => vexBin dst src1 src2 (BitVec.packedBinOp 8 (· + ·))
+  | .vpaddw dst src1 src2 => vexBin dst src1 src2 (BitVec.packedBinOp 16 (· + ·))
+  | .vpaddq dst src1 src2 => vexBin dst src1 src2 (BitVec.packedBinOp 64 (· + ·))
+  | .vpsubb dst src1 src2 => vexBin dst src1 src2 (BitVec.packedBinOp 8 (· - ·))
+  | .vpsubw dst src1 src2 => vexBin dst src1 src2 (BitVec.packedBinOp 16 (· - ·))
+  | .vpsubd dst src1 src2 => vexBin dst src1 src2 (BitVec.packedBinOp 32 (· - ·))
+  | .vpsubq dst src1 src2 => vexBin dst src1 src2 (BitVec.packedBinOp 64 (· - ·))
+  | .vpaddsb dst src1 src2 => vexBin dst src1 src2 (BitVec.packedBinOp 8 fun a b => .satSigned 8 (a.toInt + b.toInt))
+  | .vpaddsw dst src1 src2 => vexBin dst src1 src2 (BitVec.packedBinOp 16 fun a b => .satSigned 16 (a.toInt + b.toInt))
+  | .vpaddusb dst src1 src2 => vexBin dst src1 src2 (BitVec.packedBinOp 8 fun a b => .satUnsigned 8 ((a.toNat : Int) + (b.toNat : Int)))
+  | .vpaddusw dst src1 src2 => vexBin dst src1 src2 (BitVec.packedBinOp 16 fun a b => .satUnsigned 16 ((a.toNat : Int) + (b.toNat : Int)))
+  | .vpsubsb dst src1 src2 => vexBin dst src1 src2 (BitVec.packedBinOp 8 fun a b => .satSigned 8 (a.toInt - b.toInt))
+  | .vpsubsw dst src1 src2 => vexBin dst src1 src2 (BitVec.packedBinOp 16 fun a b => .satSigned 16 (a.toInt - b.toInt))
+  | .vpsubusb dst src1 src2 => vexBin dst src1 src2 (BitVec.packedBinOp 8 fun a b => .satUnsigned 8 ((a.toNat : Int) - (b.toNat : Int)))
+  | .vpsubusw dst src1 src2 => vexBin dst src1 src2 (BitVec.packedBinOp 16 fun a b => .satUnsigned 16 ((a.toNat : Int) - (b.toNat : Int)))
+  | .vpavgb dst src1 src2 => vexBin dst src1 src2 (BitVec.packedBinOp 8 BitVec.pavg)
+  | .vpavgw dst src1 src2 => vexBin dst src1 src2 (BitVec.packedBinOp 16 BitVec.pavg)
+  | .vpabsb dst src => vexUn dst src (BitVec.mapLanes 8 BitVec.abs)
+  | .vpabsw dst src => vexUn dst src (BitVec.mapLanes 16 BitVec.abs)
+  | .vpabsd dst src => vexUn dst src (BitVec.mapLanes 32 BitVec.abs)
+  | .vpsignb dst src1 src2 => vexBin dst src1 src2 (BitVec.packedBinOp 8 BitVec.psign)
+  | .vpsignw dst src1 src2 => vexBin dst src1 src2 (BitVec.packedBinOp 16 BitVec.psign)
+  | .vpsignd dst src1 src2 => vexBin dst src1 src2 (BitVec.packedBinOp 32 BitVec.psign)
+  | .vpsadbw dst src1 src2 => vexBin dst src1 src2 BitVec.sadBytes
+  | .vmpsadbw dst src1 src2 imm =>
+    src2.interp s p fun b s =>
+    imm.interp p fun imm =>
+      next (s.setAvxReg dst ((s.zmms.get src1).mpsadbw b (imm.toBitVec.take 8)))
+  | .vphaddw dst src1 src2 => vexBin dst src1 src2 (BitVec.horizBinOp 16 (· + ·))
+  | .vphaddd dst src1 src2 => vexBin dst src1 src2 (BitVec.horizBinOp 32 (· + ·))
+  | .vphaddsw dst src1 src2 => vexBin dst src1 src2 (BitVec.horizBinOp 16 fun a b => .satSigned 16 (a.toInt + b.toInt))
+  | .vphsubw dst src1 src2 => vexBin dst src1 src2 (BitVec.horizBinOp 16 (· - ·))
+  | .vphsubd dst src1 src2 => vexBin dst src1 src2 (BitVec.horizBinOp 32 (· - ·))
+  | .vphsubsw dst src1 src2 => vexBin dst src1 src2 (BitVec.horizBinOp 16 fun a b => .satSigned 16 (a.toInt - b.toInt))
+  | .vphminposuw dst src => vexUn dst src BitVec.horizMinPosUW
   -- The SHA instructions read and write the low 128 bits only.
   | .sha256rnds2 dst src =>
     src.interp s p (checkAlign := true) (fun abef s =>

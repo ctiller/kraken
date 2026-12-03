@@ -1018,4 +1018,236 @@ info: ⸨prog|
 
 end sse_and_vex
 
+section simd_int_arith
+
+run_meta do
+  assert! ← [
+    ⸨prog|
+paddb %xmm1, %xmm0
+paddw (%rsp), %xmm2
+paddq %xmm3, %xmm4
+psubb (%rax), %xmm5
+psubw %xmm6, %xmm7
+psubd 16(%rsp), %xmm8
+psubq %xmm9, %xmm10
+⸩,
+    ⸨prog|
+paddsb %xmm1, %xmm0
+paddsw (%rsp), %xmm2
+paddusb %xmm3, %xmm4
+paddusw 16(%rsp), %xmm5
+psubsb %xmm6, %xmm7
+psubsw (%rax), %xmm8
+psubusb %xmm9, %xmm10
+psubusw 32(%rsp), %xmm11
+⸩,
+    ⸨prog|
+pavgb %xmm1, %xmm0
+pavgw (%rsp), %xmm2
+pabsb %xmm3, %xmm4
+pabsw (%rax), %xmm5
+pabsd %xmm6, %xmm7
+psignb %xmm8, %xmm9
+psignw (%rsp), %xmm10
+psignd %xmm11, %xmm12
+⸩,
+    ⸨prog|
+psadbw (%rsp), %xmm0
+mpsadbw $5, %xmm1, %xmm2
+mpsadbw $0x3f, 16(%rsp), %xmm3
+phaddw %xmm4, %xmm5
+phaddd (%rax), %xmm6
+phaddsw %xmm7, %xmm8
+phsubw %xmm9, %xmm10
+phsubd (%rsp), %xmm11
+phsubsw %xmm12, %xmm13
+phminposuw (%rax), %xmm14
+⸩,
+    ⸨prog|
+vpaddb %ymm1, %ymm2, %ymm3
+vpaddw (%rsp), %xmm4, %xmm5
+vpaddq %ymm6, %ymm7, %ymm8
+vpsubb 1(%rsp), %ymm9, %ymm10
+vpsubw %xmm11, %xmm12, %xmm13
+vpsubd %ymm0, %ymm1, %ymm2
+vpsubq (%rax), %ymm3, %ymm4
+⸩,
+    ⸨prog|
+vpaddsb %ymm1, %ymm2, %ymm3
+vpaddsw (%rsp), %ymm4, %ymm5
+vpaddusb %xmm6, %xmm7, %xmm8
+vpaddusw 1(%rsp), %ymm9, %ymm10
+vpsubsb %ymm11, %ymm12, %ymm13
+vpsubsw (%rax), %xmm14, %xmm15
+vpsubusb %ymm0, %ymm1, %ymm2
+vpsubusw 33(%rsp), %ymm3, %ymm4
+⸩,
+    ⸨prog|
+vpavgb %ymm1, %ymm2, %ymm3
+vpavgw (%rsp), %xmm4, %xmm5
+vpabsb %ymm6, %ymm7
+vpabsw 1(%rsp), %ymm8
+vpabsd %xmm9, %xmm10
+vpsignb %ymm11, %ymm12, %ymm13
+vpsignw (%rax), %xmm14, %xmm15
+vpsignd %ymm0, %ymm1, %ymm2
+⸩,
+    ⸨prog|
+vpsadbw (%rsp), %ymm0, %ymm1
+vmpsadbw $0x31, %ymm2, %ymm3, %ymm4
+vmpsadbw $6, 1(%rsp), %xmm5, %xmm6
+vphaddw %ymm7, %ymm8, %ymm9
+vphaddd (%rax), %ymm10, %ymm11
+vphaddsw %xmm12, %xmm13, %xmm14
+vphsubw %ymm0, %ymm1, %ymm2
+vphsubd 1(%rsp), %ymm3, %ymm4
+vphsubsw %ymm5, %ymm6, %ymm7
+vphminposuw (%rsp), %xmm8
+⸩
+  ].allM agreesWithCombinatorParser
+
+/--
+info: ⸨prog|
+  paddb %xmm1, %xmm0
+  paddw (%rsp), %xmm2
+  paddq %xmm3, %xmm4
+  psubb %xmm5, %xmm6
+  psubw %xmm7, %xmm8
+  psubd %xmm9, %xmm10
+  psubq %xmm11, %xmm12
+  paddsb %xmm1, %xmm0
+  paddsw %xmm2, %xmm3
+  paddusb %xmm4, %xmm5
+  paddusw %xmm6, %xmm7
+  psubsb %xmm8, %xmm9
+  psubsw %xmm10, %xmm11
+  psubusb %xmm12, %xmm13
+  psubusw %xmm14, %xmm15
+  pavgb %xmm1, %xmm0
+  pavgw %xmm2, %xmm3
+  pabsb %xmm4, %xmm5
+  pabsw %xmm6, %xmm7
+  pabsd %xmm8, %xmm9
+  psignb %xmm10, %xmm11
+  psignw %xmm12, %xmm13
+  psignd %xmm14, %xmm15
+  psadbw (%rsp), %xmm0
+  mpsadbw $5, %xmm1, %xmm2
+  phaddw %xmm3, %xmm4
+  phaddd %xmm5, %xmm6
+  phaddsw %xmm7, %xmm8
+  phsubw %xmm9, %xmm10
+  phsubd %xmm11, %xmm12
+  phsubsw %xmm13, %xmm14
+  phminposuw (%rax), %xmm15⸩ : List _root_.Directive
+-/
+#guard_msgs in
+#check ⸨prog|
+  paddb %xmm1, %xmm0
+  paddw (%rsp), %xmm2
+  paddq %xmm3, %xmm4
+  psubb %xmm5, %xmm6
+  psubw %xmm7, %xmm8
+  psubd %xmm9, %xmm10
+  psubq %xmm11, %xmm12
+  paddsb %xmm1, %xmm0
+  paddsw %xmm2, %xmm3
+  paddusb %xmm4, %xmm5
+  paddusw %xmm6, %xmm7
+  psubsb %xmm8, %xmm9
+  psubsw %xmm10, %xmm11
+  psubusb %xmm12, %xmm13
+  psubusw %xmm14, %xmm15
+  pavgb %xmm1, %xmm0
+  pavgw %xmm2, %xmm3
+  pabsb %xmm4, %xmm5
+  pabsw %xmm6, %xmm7
+  pabsd %xmm8, %xmm9
+  psignb %xmm10, %xmm11
+  psignw %xmm12, %xmm13
+  psignd %xmm14, %xmm15
+  psadbw (%rsp), %xmm0
+  mpsadbw $0x05, %xmm1, %xmm2
+  phaddw %xmm3, %xmm4
+  phaddd %xmm5, %xmm6
+  phaddsw %xmm7, %xmm8
+  phsubw %xmm9, %xmm10
+  phsubd %xmm11, %xmm12
+  phsubsw %xmm13, %xmm14
+  phminposuw (%rax), %xmm15
+⸩
+
+/--
+info: ⸨prog|
+  vpaddb %ymm1, %ymm2, %ymm3
+  vpaddw (%rsp), %ymm4, %ymm5
+  vpaddq %ymm6, %ymm7, %ymm8
+  vpsubb %ymm9, %ymm10, %ymm11
+  vpsubw %ymm12, %ymm13, %ymm14
+  vpsubd %ymm0, %ymm1, %ymm2
+  vpsubq %ymm3, %ymm4, %ymm5
+  vpaddsb %ymm6, %ymm7, %ymm8
+  vpaddsw %ymm9, %ymm10, %ymm11
+  vpaddusb %ymm12, %ymm13, %ymm14
+  vpaddusw %ymm0, %ymm1, %ymm2
+  vpsubsb %ymm3, %ymm4, %ymm5
+  vpsubsw %ymm6, %ymm7, %ymm8
+  vpsubusb %ymm9, %ymm10, %ymm11
+  vpsubusw %ymm12, %ymm13, %ymm14
+  vpavgb %ymm0, %ymm1, %ymm2
+  vpavgw %ymm3, %ymm4, %ymm5
+  vpabsb %ymm6, %ymm7
+  vpabsw %ymm8, %ymm9
+  vpabsd %ymm10, %ymm11
+  vpsignb %ymm12, %ymm13, %ymm14
+  vpsignw %ymm0, %ymm1, %ymm2
+  vpsignd %ymm3, %ymm4, %ymm5
+  vpsadbw (%rsp), %ymm6, %ymm7
+  vmpsadbw $49, %ymm8, %ymm9, %ymm10
+  vphaddw %ymm11, %ymm12, %ymm13
+  vphaddd %ymm0, %ymm1, %ymm2
+  vphaddsw %ymm3, %ymm4, %ymm5
+  vphsubw %ymm6, %ymm7, %ymm8
+  vphsubd %ymm9, %ymm10, %ymm11
+  vphsubsw %ymm12, %ymm13, %ymm14
+  vphminposuw (%rax), %xmm15⸩ : List _root_.Directive
+-/
+#guard_msgs in
+#check ⸨prog|
+  vpaddb %ymm1, %ymm2, %ymm3
+  vpaddw (%rsp), %ymm4, %ymm5
+  vpaddq %ymm6, %ymm7, %ymm8
+  vpsubb %ymm9, %ymm10, %ymm11
+  vpsubw %ymm12, %ymm13, %ymm14
+  vpsubd %ymm0, %ymm1, %ymm2
+  vpsubq %ymm3, %ymm4, %ymm5
+  vpaddsb %ymm6, %ymm7, %ymm8
+  vpaddsw %ymm9, %ymm10, %ymm11
+  vpaddusb %ymm12, %ymm13, %ymm14
+  vpaddusw %ymm0, %ymm1, %ymm2
+  vpsubsb %ymm3, %ymm4, %ymm5
+  vpsubsw %ymm6, %ymm7, %ymm8
+  vpsubusb %ymm9, %ymm10, %ymm11
+  vpsubusw %ymm12, %ymm13, %ymm14
+  vpavgb %ymm0, %ymm1, %ymm2
+  vpavgw %ymm3, %ymm4, %ymm5
+  vpabsb %ymm6, %ymm7
+  vpabsw %ymm8, %ymm9
+  vpabsd %ymm10, %ymm11
+  vpsignb %ymm12, %ymm13, %ymm14
+  vpsignw %ymm0, %ymm1, %ymm2
+  vpsignd %ymm3, %ymm4, %ymm5
+  vpsadbw (%rsp), %ymm6, %ymm7
+  vmpsadbw $0x31, %ymm8, %ymm9, %ymm10
+  vphaddw %ymm11, %ymm12, %ymm13
+  vphaddd %ymm0, %ymm1, %ymm2
+  vphaddsw %ymm3, %ymm4, %ymm5
+  vphsubw %ymm6, %ymm7, %ymm8
+  vphsubd %ymm9, %ymm10, %ymm11
+  vphsubsw %ymm12, %ymm13, %ymm14
+  vphminposuw (%rax), %xmm15
+⸩
+
+end simd_int_arith
+
 end Tests
