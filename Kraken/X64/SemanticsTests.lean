@@ -79,3 +79,74 @@ private def busy : MachineData :=
     Operation.interp (w := .W64) (.jcc .z "missing_target") ⟨0, 2⟩ { s with status := { s.status with zf := true } } (fun st => .done ⟨st, 2⟩) (fun a st => .done ⟨st, a⟩)) with
   | .resolve_label l _ => l == "missing_target"
   | _ => false
+
+/-! `idiv`: `#DE` on divide-by-zero and signed quotient overflow, boundary values, and `df` preservation. -/
+
+private def stepIdiv {w : Width} (src : RegOrMem w) (st : MachineData) : Effects :=
+  letI : AddressSize := ⟨.W64⟩
+  Operation.interp (w := w) (.idiv src) ⟨0, 2⟩ st
+    (fun st' => .done ⟨st', 2⟩) (fun _ _ => .unimplemented "jump")
+
+private partial def isDivideError : Effects → Bool
+  | .divide_error => true
+  | .require_read_access _ ok => isDivideError (ok ())
+  | _ => false
+
+private partial def idivResult (e : Effects) (f : StatusFlags := .mk false false false false false false) :
+    Option MachineData :=
+  match e with
+  | .require_read_access _ ok => idivResult (ok ()) f
+  | @Effects.undefined _ .statusFlags k =>
+    match k f with
+    | .done st => some st.data
+    | _ => none
+  | _ => none
+
+-- Divide by zero faults with `#DE` across all widths (register and memory).
+#guard isDivideError (stepIdiv (w := .W8) (.reg .bl) { s with regs := { rax := 10, rbx := 0 } })
+#guard isDivideError (stepIdiv (w := .W16) (.reg .cx) { s with regs := { rax := 10, rdx := 0, rcx := 0 } })
+#guard isDivideError (stepIdiv (w := .W32) (.reg .ecx) { s with regs := { rax := 10, rdx := 0, rcx := 0 } })
+#guard isDivideError (stepIdiv (w := .W64) (.reg .rcx) { s with regs := { rax := 10, rdx := 0, rcx := 0 } })
+#guard isDivideError (stepIdiv (w := .W64) (.mem ⟨some (.reg .rsp), none, .int64 0⟩)
+  { s with regs := { rax := 10, rdx := 0, rsp := 0x1000 } })
+
+-- Signed quotient overflow faults with `#DE` (`INT_MIN / -1` and out-of-range quotients).
+#guard isDivideError (stepIdiv (w := .W8) (.reg .bl) { s with regs := { rax := 0xff80, rbx := 0xff } })
+#guard isDivideError (stepIdiv (w := .W8) (.reg .bl) { s with regs := { rax := 0x0080, rbx := 1 } })
+#guard isDivideError (stepIdiv (w := .W8) (.reg .bl) { s with regs := { rax := 0xff7f, rbx := 1 } })
+#guard isDivideError (stepIdiv (w := .W8) (.reg .bl) { s with regs := { rax := 0xfefe, rbx := 2 } })
+#guard isDivideError (stepIdiv (w := .W16) (.reg .cx) { s with regs := { rax := 0x8000, rdx := 0xffff, rcx := 0xffff } })
+#guard isDivideError (stepIdiv (w := .W32) (.reg .ecx) { s with regs := { rax := 0x80000000, rdx := 0xffffffff, rcx := 0xffffffff } })
+#guard isDivideError (stepIdiv (w := .W64) (.reg .rcx)
+  { s with regs := { rax := 0x8000000000000000, rdx := 0xffffffffffffffff, rcx := 0xffffffffffffffff } })
+#guard isDivideError (stepIdiv (w := .W64) (.reg .rcx)
+  { s with regs := { rax := 0x8000000000000000, rdx := 0, rcx := 1 } })
+#guard isDivideError (stepIdiv (w := .W64) (.reg .rcx)
+  { s with regs := { rax := 0x7fffffffffffffff, rdx := 0xffffffffffffffff, rcx := 1 } })
+
+-- Boundary successes: `W8` `-128 / 1`, `-257 / 2`, `W64` `INT64_MIN / 1`, preserving upper bits and `df`.
+#guard match idivResult (stepIdiv (w := .W8) (.reg .bl)
+    { s with regs := { rax := 0x123456789abcff80, rdx := 0xdeadbeef, rbx := 1 }, df := true }) with
+  | some d => d.regs.rax == 0x123456789abc0080 && d.regs.rdx == 0xdeadbeef && d.df == true
+  | none => false
+
+#guard match idivResult (stepIdiv (w := .W8) (.reg .bl)
+    { s with regs := { rax := 0xfeff, rbx := 2 }, df := false }) with
+  | some d => d.regs.rax == 0xff80 && d.df == false
+  | none => false
+
+#guard match idivResult (stepIdiv (w := .W64) (.reg .rcx)
+    { s with regs := { rax := 0x8000000000000000, rdx := 0xffffffffffffffff, rcx := 1 }, df := true }) with
+  | some d => d.regs.rax == 0x8000000000000000 && d.regs.rdx == 0 && d.df == true
+  | none => false
+
+-- Status flags are genuinely nondeterministic (`undefined` takes arbitrary `StatusFlags`).
+#guard
+  let flags1 : StatusFlags := .mk true false true false true false
+  let flags2 : StatusFlags := .mk false true false true false true
+  let e := stepIdiv (w := .W64) (.reg .rcx) { s with regs := { rax := 7, rdx := 0, rcx := 2 }, df := true }
+  match idivResult e flags1, idivResult e flags2 with
+  | some d1, some d2 =>
+    d1.regs.rax == 3 && d1.regs.rdx == 1 && d1.status == flags1 && d1.df == true &&
+    d2.regs.rax == 3 && d2.regs.rdx == 1 && d2.status == flags2 && d2.df == true
+  | _, _ => false

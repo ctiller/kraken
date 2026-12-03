@@ -51,6 +51,8 @@ def corpus : List String := [
   "mulq %rbx", "mulb (%rsp)", "mulx %rax, %rbx, %rcx", "mulxl (%rsp), %eax, %ebx",
   "imulq %rbx", "imulw %ax, %bx", "imulq (%rsp), %rbx", "imulq $3, %rax, %rbx",
   "imull $-3, (%rsp), %eax",
+  "idivb %bl", "idivb %ah", "idivb (%rsp)", "idivw %cx", "idivw 2(%rsp)",
+  "idivl %esi", "idivl (%eax)", "idivq %rbx", "idivq (%rsp)",
   -- bitwise
   "testq $1, %rax", "testb %al, (%rsp)", "andq %rax, %rbx", "notq %rax",
   "orw $5, %ax", "xorl %eax, %eax",

@@ -552,12 +552,13 @@ def elabRmRegOp : String → TermElabM Expr
 
 /-- The `Operation` constructor for the stem of an `x64_unary_op`. -/
 def elabUnaryOp : String → TermElabM Expr
-  | "mul" => pure (mkConst ``Operation.mul)
-  | "neg" => pure (mkConst ``Operation.neg)
-  | "dec" => pure (mkConst ``Operation.dec)
-  | "inc" => pure (mkConst ``Operation.inc)
-  | "not" => pure (mkConst ``Operation.not)
-  | stem  => throwError "invalid unary instruction mnemonic '{stem}'"
+  | "mul"  => pure (mkConst ``Operation.mul)
+  | "idiv" => pure (mkConst ``Operation.idiv)
+  | "neg"  => pure (mkConst ``Operation.neg)
+  | "dec"  => pure (mkConst ``Operation.dec)
+  | "inc"  => pure (mkConst ``Operation.inc)
+  | "not"  => pure (mkConst ``Operation.not)
+  | stem   => throwError "invalid unary instruction mnemonic '{stem}'"
 
 /-- The `Operation` constructor for the stem of an `x64_ext_mov_op`. -/
 def elabExtMovOp : String → TermElabM Expr

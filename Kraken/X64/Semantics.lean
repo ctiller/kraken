@@ -380,6 +380,7 @@ inductive Effects
   | unimplemented (msg : String)
   | resolve_label (lbl : Label) (k : Int64 → Effects)
   | gp_unaligned (addr : BitVec 64) (w : Nat)
+  | divide_error
   -- loads and stores *outside* the data memory, eg. MMIO, might still affect the data memory:
   -- for instance, MMIO reads/writes at certain device register addresses might change what
   -- data memory the process logically owns vs what memory is owned by devices
@@ -810,6 +811,21 @@ set_option maxHeartbeats 1000000
     let cf := v.signed != a.signed * b.signed
     undefined (λ sf => undefined (λ zf => undefined (λ af => undefined (λ pf =>
     next { s with status := { cf := cf, pf, af, zf, sf, of := cf }})))))))
+  | .idiv src =>
+    src.interp s p (fun b s =>
+    let d := b.toInt
+    if d == 0 then .divide_error else
+    let a : Int := if w == .W8
+      then (s.regs.get (.low .rax .W16)).toInt
+      else ((s.regs.get (.low .rdx w)).append (s.regs.get (.low .rax w))).toInt
+    let q := Int.tdiv a d
+    let r := Int.tmod a d
+    let lim : Int := 2 ^ (w.bits - 1)
+    if q < -lim || q ≥ lim then .divide_error else
+    let s := if w == .W8
+      then (s.setReg (.low .rax .W8) (.ofInt 8 q)).setReg .ah (.ofInt 8 r)
+      else (s.setReg (.low .rax w) (.ofInt w.bits q)).setReg (.low .rdx w) (.ofInt w.bits r)
+    undefined (fun status => next { s with status }))
 -- Bitwise
   | .test a b =>
     a.interp s p (fun a s =>
@@ -1110,6 +1126,7 @@ where
       | .some a => handleEffects (k a)
       | .none => .error s!"unresolved label: {lbl}"
     | .gp_unaligned addr w => .error s!"#GP: Memory op at {repr addr} did not have mandatory alignment of {w}"
+    | .divide_error => .error "#DE: divide error"
     | .require_read_access _ ok => handleEffects (ok ())
     | .require_write_access _ ok => handleEffects (ok ())
     | .require_exec_access _ ok => handleEffects (ok ())

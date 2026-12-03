@@ -340,6 +340,30 @@ info: ⸨prog|
 #guard_msgs (whitespace := lax) in
 #check ⸨prog| mulxq %r8, %r9, %r10 ⸩
 
+-- Test: idiv instruction (all widths, unsuffixed, and memory operand)
+/--
+info: ⸨prog|
+  idivb %bl
+  idivb %ah
+  idivw %cx
+  idivl %esi
+  idivq %rbx
+  idivq %rbx
+  idivq (%rsp)
+  idivb 4(%eax)⸩ : List _root_.Directive
+-/
+#guard_msgs (whitespace := lax) in
+#check ⸨prog|
+  idivb %bl
+  idivb %ah
+  idivw %cx
+  idivl %esi
+  idivq %rbx
+  idiv %rbx
+  idivq (%rsp)
+  idivb 4(%eax)
+⸩
+
 -- Test: xor for zeroing
 /--
 info: ⸨prog|
