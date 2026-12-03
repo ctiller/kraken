@@ -950,6 +950,25 @@ set_option maxHeartbeats 1000000
 def AvxOperation.interp [address_size : AddressSize]
   {w} (i : AvxOperation w) (p : Std.Rco Int64) (s : MachineData)
   (next : MachineData → Effects) : Effects :=
+  let shlLanes (c : Nat) (a : w.type) (count : Nat) : w.type :=
+    a.mapLanes c (fun x => if count < c then x <<< count else 0#c)
+  let shrLanes (c : Nat) (a : w.type) (count : Nat) : w.type :=
+    a.mapLanes c (fun x => if count < c then x >>> count else 0#c)
+  let sarLanes (c : Nat) (a : w.type) (count : Nat) : w.type :=
+    a.mapLanes c (fun x => x.sshiftRight (min count c))
+  let sseImm (dst : AvxReg w) (imm : ConstExpr) (f : w.type → Nat → w.type) : Effects :=
+    imm.interp p (fun imm =>
+      next (s.setAvxLegacyReg dst (f (s.zmms.get dst) (imm.toBitVec.take 8).toNat)))
+  let vexImm (dst src : AvxReg w) (imm : ConstExpr) (f : w.type → Nat → w.type) : Effects :=
+    imm.interp p (fun imm =>
+      next (s.setAvxReg dst (f (s.zmms.get src) (imm.toBitVec.take 8).toNat)))
+  -- Count is the unsigned low 64 bits of the 128-bit operand (bits 127:64 ignored; capped at 64).
+  let sseCnt (dst : AvxReg w) (count : AvxRegOrMem .W128) (f : w.type → Nat → w.type) : Effects :=
+    count.interp s p (checkAlign := true) (fun cnt s =>
+      next (s.setAvxLegacyReg dst (f (s.zmms.get dst) (min (cnt.take 64).toNat 64))))
+  let vexCnt (dst src : AvxReg w) (count : AvxRegOrMem .W128) (f : w.type → Nat → w.type) : Effects :=
+    count.interp s p (fun cnt s =>
+      next (s.setAvxReg dst (f (s.zmms.get src) (min (cnt.take 64).toNat 64))))
 match i with
   | .movups dst src => src.interp s p (fun val s => s.setAvxLegacy dst val p next)
   | .vmovups dst src => src.interp s p (fun val s => s.setAvx dst val p next)
@@ -1037,6 +1056,56 @@ match i with
     dst.interp s p (fun a s =>
     imm.interp p (fun imm =>
       s.setAvx dst (BitVec.ternaryLogic a b c (imm.toBitVec.take 8)) p next))))
+  -- SSE2/AVX2 packed immediate shifts
+  | .psllwImm dst imm => sseImm dst imm (shlLanes 16)
+  | .psllqImm dst imm => sseImm dst imm (shlLanes 64)
+  | .psrlwImm dst imm => sseImm dst imm (shrLanes 16)
+  | .psrlqImm dst imm => sseImm dst imm (shrLanes 64)
+  | .psrawImm dst imm => sseImm dst imm (sarLanes 16)
+  | .psradImm dst imm => sseImm dst imm (sarLanes 32)
+  | .pslldq dst imm => sseImm dst imm (fun a c => shlLanes 128 a (c * 8))
+  | .psrldq dst imm => sseImm dst imm (fun a c => shrLanes 128 a (c * 8))
+  | .vpsllwImm dst src imm => vexImm dst src imm (shlLanes 16)
+  | .vpsllqImm dst src imm => vexImm dst src imm (shlLanes 64)
+  | .vpsrlwImm dst src imm => vexImm dst src imm (shrLanes 16)
+  | .vpsrlqImm dst src imm => vexImm dst src imm (shrLanes 64)
+  | .vpsrawImm dst src imm => vexImm dst src imm (sarLanes 16)
+  | .vpsradImm dst src imm => vexImm dst src imm (sarLanes 32)
+  | .vpslldq dst src imm => vexImm dst src imm (fun a c => shlLanes 128 a (c * 8))
+  | .vpsrldq dst src imm => vexImm dst src imm (fun a c => shrLanes 128 a (c * 8))
+  -- SSE2/AVX2 packed register/memory-count shifts
+  | .psllwReg dst cnt => sseCnt dst cnt (shlLanes 16)
+  | .pslldReg dst cnt => sseCnt dst cnt (shlLanes 32)
+  | .psllqReg dst cnt => sseCnt dst cnt (shlLanes 64)
+  | .psrlwReg dst cnt => sseCnt dst cnt (shrLanes 16)
+  | .psrldReg dst cnt => sseCnt dst cnt (shrLanes 32)
+  | .psrlqReg dst cnt => sseCnt dst cnt (shrLanes 64)
+  | .psrawReg dst cnt => sseCnt dst cnt (sarLanes 16)
+  | .psradReg dst cnt => sseCnt dst cnt (sarLanes 32)
+  | .vpsllwReg dst src cnt => vexCnt dst src cnt (shlLanes 16)
+  | .vpslldReg dst src cnt => vexCnt dst src cnt (shlLanes 32)
+  | .vpsllqReg dst src cnt => vexCnt dst src cnt (shlLanes 64)
+  | .vpsrlwReg dst src cnt => vexCnt dst src cnt (shrLanes 16)
+  | .vpsrldReg dst src cnt => vexCnt dst src cnt (shrLanes 32)
+  | .vpsrlqReg dst src cnt => vexCnt dst src cnt (shrLanes 64)
+  | .vpsrawReg dst src cnt => vexCnt dst src cnt (sarLanes 16)
+  | .vpsradReg dst src cnt => vexCnt dst src cnt (sarLanes 32)
+  -- AVX2 per-lane variable shifts (full element-width unsigned counts)
+  | .vpsllvd dst src1 src2 =>
+    src2.interp s p (fun cnt s =>
+      next (s.setAvxReg dst (BitVec.packedBinOp 32 (fun x c => if c.toNat < 32 then x <<< c.toNat else 0#32) (s.zmms.get src1) cnt)))
+  | .vpsllvq dst src1 src2 =>
+    src2.interp s p (fun cnt s =>
+      next (s.setAvxReg dst (BitVec.packedBinOp 64 (fun x c => if c.toNat < 64 then x <<< c.toNat else 0#64) (s.zmms.get src1) cnt)))
+  | .vpsrlvd dst src1 src2 =>
+    src2.interp s p (fun cnt s =>
+      next (s.setAvxReg dst (BitVec.packedBinOp 32 (fun x c => if c.toNat < 32 then x >>> c.toNat else 0#32) (s.zmms.get src1) cnt)))
+  | .vpsrlvq dst src1 src2 =>
+    src2.interp s p (fun cnt s =>
+      next (s.setAvxReg dst (BitVec.packedBinOp 64 (fun x c => if c.toNat < 64 then x >>> c.toNat else 0#64) (s.zmms.get src1) cnt)))
+  | .vpsravd dst src1 src2 =>
+    src2.interp s p (fun cnt s =>
+      next (s.setAvxReg dst (BitVec.packedBinOp 32 (fun x c => x.sshiftRight (min c.toNat 32)) (s.zmms.get src1) cnt)))
 
 @[kstep]
 def Instr.interp

@@ -84,6 +84,15 @@ private def withOperandWidth {α : Type} (w? : Option Width) (body : X64ElabM α
   finally
     modify ({ · with operandWidth := saved })
 
+/-- Run `body` with its own AVX operation width `w`, preserving `addressWidth?`. -/
+private def withAvxWidth {α : Type} (w : AvxWidth) (body : X64ElabM α) : X64ElabM α := do
+  let saved ← getOperandWidth
+  modify ({ · with operandWidth := toExpr w })
+  try
+    body
+  finally
+    modify ({ · with operandWidth := saved })
+
 /-- Run `body` with its own operation width, initially `w?`, and return the width it determined. -/
 private def withOperandWidth' {α : Type} (w? : Option Width) (body : X64ElabM α) : X64ElabM (α × Expr) := do
   let w ← (toExpr <$> w?).getDM (mkFreshExprMVar (toTypeExpr Width))
@@ -604,6 +613,68 @@ def evalVmovGpWidth (stx : TSyntax `x64_vmov_gp_op) : TermElabM Width := withRef
   | `(x64_vmov_gp_op| vmovq) => pure .W64
   | _                        => throwError "invalid VEX scalar move mnemonic"
 
+/-- The `AvxOperation` constructor of an `x64_sse_shift_imm_op`. -/
+def elabSseShiftImmOp (stx : TSyntax `x64_sse_shift_imm_op) : TermElabM Expr := withRef stx do
+  match stx with
+  | `(x64_sse_shift_imm_op| psllw)  => pure (mkConst ``AvxOperation.psllwImm)
+  | `(x64_sse_shift_imm_op| psllq)  => pure (mkConst ``AvxOperation.psllqImm)
+  | `(x64_sse_shift_imm_op| psrlw)  => pure (mkConst ``AvxOperation.psrlwImm)
+  | `(x64_sse_shift_imm_op| psrlq)  => pure (mkConst ``AvxOperation.psrlqImm)
+  | `(x64_sse_shift_imm_op| psraw)  => pure (mkConst ``AvxOperation.psrawImm)
+  | `(x64_sse_shift_imm_op| psrad)  => pure (mkConst ``AvxOperation.psradImm)
+  | `(x64_sse_shift_imm_op| pslldq) => pure (mkConst ``AvxOperation.pslldq)
+  | `(x64_sse_shift_imm_op| psrldq) => pure (mkConst ``AvxOperation.psrldq)
+  | _                               => throwError "invalid SSE immediate shift mnemonic"
+
+/-- The `AvxOperation` constructor of an `x64_vex_shift_imm_op`. -/
+def elabVexShiftImmOp (stx : TSyntax `x64_vex_shift_imm_op) : TermElabM Expr := withRef stx do
+  match stx with
+  | `(x64_vex_shift_imm_op| vpsllw)  => pure (mkConst ``AvxOperation.vpsllwImm)
+  | `(x64_vex_shift_imm_op| vpsllq)  => pure (mkConst ``AvxOperation.vpsllqImm)
+  | `(x64_vex_shift_imm_op| vpsrlw)  => pure (mkConst ``AvxOperation.vpsrlwImm)
+  | `(x64_vex_shift_imm_op| vpsrlq)  => pure (mkConst ``AvxOperation.vpsrlqImm)
+  | `(x64_vex_shift_imm_op| vpsraw)  => pure (mkConst ``AvxOperation.vpsrawImm)
+  | `(x64_vex_shift_imm_op| vpsrad)  => pure (mkConst ``AvxOperation.vpsradImm)
+  | `(x64_vex_shift_imm_op| vpslldq) => pure (mkConst ``AvxOperation.vpslldq)
+  | `(x64_vex_shift_imm_op| vpsrldq) => pure (mkConst ``AvxOperation.vpsrldq)
+  | _                                => throwError "invalid VEX immediate shift mnemonic"
+
+/-- The `AvxOperation` constructor of an `x64_sse_shift_reg_op`. -/
+def elabSseShiftRegOp (stx : TSyntax `x64_sse_shift_reg_op) : TermElabM Expr := withRef stx do
+  match stx with
+  | `(x64_sse_shift_reg_op| psllw) => pure (mkConst ``AvxOperation.psllwReg)
+  | `(x64_sse_shift_reg_op| pslld) => pure (mkConst ``AvxOperation.pslldReg)
+  | `(x64_sse_shift_reg_op| psllq) => pure (mkConst ``AvxOperation.psllqReg)
+  | `(x64_sse_shift_reg_op| psrlw) => pure (mkConst ``AvxOperation.psrlwReg)
+  | `(x64_sse_shift_reg_op| psrld) => pure (mkConst ``AvxOperation.psrldReg)
+  | `(x64_sse_shift_reg_op| psrlq) => pure (mkConst ``AvxOperation.psrlqReg)
+  | `(x64_sse_shift_reg_op| psraw) => pure (mkConst ``AvxOperation.psrawReg)
+  | `(x64_sse_shift_reg_op| psrad) => pure (mkConst ``AvxOperation.psradReg)
+  | _                              => throwError "invalid SSE shift mnemonic"
+
+/-- The `AvxOperation` constructor of an `x64_vex_shift_reg_op`. -/
+def elabVexShiftRegOp (stx : TSyntax `x64_vex_shift_reg_op) : TermElabM Expr := withRef stx do
+  match stx with
+  | `(x64_vex_shift_reg_op| vpsllw) => pure (mkConst ``AvxOperation.vpsllwReg)
+  | `(x64_vex_shift_reg_op| vpslld) => pure (mkConst ``AvxOperation.vpslldReg)
+  | `(x64_vex_shift_reg_op| vpsllq) => pure (mkConst ``AvxOperation.vpsllqReg)
+  | `(x64_vex_shift_reg_op| vpsrlw) => pure (mkConst ``AvxOperation.vpsrlwReg)
+  | `(x64_vex_shift_reg_op| vpsrld) => pure (mkConst ``AvxOperation.vpsrldReg)
+  | `(x64_vex_shift_reg_op| vpsrlq) => pure (mkConst ``AvxOperation.vpsrlqReg)
+  | `(x64_vex_shift_reg_op| vpsraw) => pure (mkConst ``AvxOperation.vpsrawReg)
+  | `(x64_vex_shift_reg_op| vpsrad) => pure (mkConst ``AvxOperation.vpsradReg)
+  | _                               => throwError "invalid VEX shift mnemonic"
+
+/-- The `AvxOperation` constructor of an `x64_vex_shift_var_op`. -/
+def elabVexShiftVarOp (stx : TSyntax `x64_vex_shift_var_op) : TermElabM Expr := withRef stx do
+  match stx with
+  | `(x64_vex_shift_var_op| vpsllvd) => pure (mkConst ``AvxOperation.vpsllvd)
+  | `(x64_vex_shift_var_op| vpsllvq) => pure (mkConst ``AvxOperation.vpsllvq)
+  | `(x64_vex_shift_var_op| vpsrlvd) => pure (mkConst ``AvxOperation.vpsrlvd)
+  | `(x64_vex_shift_var_op| vpsrlvq) => pure (mkConst ``AvxOperation.vpsrlvq)
+  | `(x64_vex_shift_var_op| vpsravd) => pure (mkConst ``AvxOperation.vpsravd)
+  | _                                => throwError "invalid AVX2 variable shift mnemonic"
+
 /-- The `Operation` constructor for the stem of an `x64_shift_op`. -/
 def elabShiftOp : String → TermElabM Expr
   | "shl" | "sal" => pure (mkConst ``Operation.shl)
@@ -782,6 +853,39 @@ def elabInstr (stx : TSyntax `x64_instr) : TermElabM Expr := withRef stx do
       mkAppWidth (mkConst ``AvxOperation.vmovIn) #[toExpr n, dst, src]
   | `(x64_instr| vzeroupper) =>
     pure (toExpr (Instr.avx .W64 .W128 .vzeroupper))
+  | `(x64_instr| $op:x64_sse_shift_imm_op $imm:x64_imm, $dst:x64_avx_reg) =>
+    mkAvxInstr (width? := some .W128) do
+      let mk ← elabSseShiftImmOp op
+      let imm ← elabImm imm
+      let dst ← elabAvxReg dst
+      mkAppWidth mk #[dst, imm]
+  | `(x64_instr| $op:x64_vex_shift_imm_op $imm:x64_imm, $src:x64_avx_reg, $dst:x64_avx_reg) =>
+    mkAvxInstr do
+      let mk ← elabVexShiftImmOp op
+      let imm ← elabImm imm
+      let src ← elabAvxReg src
+      let dst ← elabAvxReg dst
+      mkAppWidth mk #[dst, src, imm]
+  | `(x64_instr| $op:x64_sse_shift_reg_op $cnt:x64_avx_operand, $dst:x64_avx_reg) =>
+    mkAvxInstr (width? := some .W128) do
+      let mk ← elabSseShiftRegOp op
+      let cnt ← withAvxWidth .W128 (elabAvxRegOrMem cnt)
+      let dst ← elabAvxReg dst
+      mkAppWidth mk #[dst, cnt]
+  | `(x64_instr| $op:x64_vex_shift_reg_op $cnt:x64_avx_operand, $src:x64_avx_reg, $dst:x64_avx_reg) =>
+    mkAvxInstr do
+      let mk ← elabVexShiftRegOp op
+      let cnt ← withAvxWidth .W128 (elabAvxRegOrMem cnt)
+      let src ← elabAvxReg src
+      let dst ← elabAvxReg dst
+      mkAppWidth mk #[dst, src, cnt]
+  | `(x64_instr| $op:x64_vex_shift_var_op $src2:x64_avx_operand, $src1:x64_avx_reg, $dst:x64_avx_reg) =>
+    mkAvxInstr do
+      let mk ← elabVexShiftVarOp op
+      let src2 ← elabAvxRegOrMem src2
+      let src1 ← elabAvxReg src1
+      let dst ← elabAvxReg dst
+      mkAppWidth mk #[dst, src1, src2]
   | `(x64_instr| $op:x64_shift_op $dst:x64_operand) =>
     let (stem, width?) ← splitWidthSuffixed op
     mkRegularInstr (width? := width?) do

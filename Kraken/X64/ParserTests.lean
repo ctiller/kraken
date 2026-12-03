@@ -1018,4 +1018,145 @@ info: ⸨prog|
 
 end sse_and_vex
 
+section simd_shifts
+
+-- Immediate-count shifts (legacy SSE2 and VEX)
+/--
+info: ⸨prog|
+  psllw $3, %xmm0
+  psllq $7, %xmm1
+  psrlw $1, %xmm2
+  psrlq $63, %xmm3
+  psraw $4, %xmm4
+  psrad $15, %xmm5
+  pslldq $2, %xmm6
+  psrldq $16, %xmm7
+  vpsllw $3, %xmm0, %xmm1
+  vpsllw $3, %ymm0, %ymm1
+  vpsllq $7, %ymm2, %ymm3
+  vpsrlw $1, %ymm4, %ymm5
+  vpsrlq $63, %xmm6, %xmm7
+  vpsraw $4, %ymm8, %ymm9
+  vpsrad $15, %ymm10, %ymm11
+  vpslldq $2, %ymm12, %ymm13
+  vpsrldq $16, %xmm14, %xmm15⸩ : List _root_.Directive
+-/
+#guard_msgs in
+#check ⸨prog|
+  psllw $3, %xmm0
+  psllq $7, %xmm1
+  psrlw $1, %xmm2
+  psrlq $63, %xmm3
+  psraw $4, %xmm4
+  psrad $15, %xmm5
+  pslldq $2, %xmm6
+  psrldq $0x10, %xmm7
+  vpsllw $3, %xmm0, %xmm1
+  vpsllw $3, %ymm0, %ymm1
+  vpsllq $7, %ymm2, %ymm3
+  vpsrlw $1, %ymm4, %ymm5
+  vpsrlq $63, %xmm6, %xmm7
+  vpsraw $4, %ymm8, %ymm9
+  vpsrad $15, %ymm10, %ymm11
+  vpslldq $2, %ymm12, %ymm13
+  vpsrldq $16, %xmm14, %xmm15
+⸩
+
+-- Register/memory-count shifts (legacy SSE2 and VEX, including vpsrld coexistence with imm8)
+/--
+info: ⸨prog|
+  psllw %xmm1, %xmm0
+  pslld (%rsp), %xmm1
+  psllq 16(%rax), %xmm2
+  psrlw %xmm3, %xmm4
+  psrld (%rsp), %xmm5
+  psrlq %xmm6, %xmm7
+  psraw 32(%rsp), %xmm8
+  psrad %xmm9, %xmm10
+  vpsllw %xmm0, %ymm1, %ymm2
+  vpslld (%rsp), %ymm3, %ymm4
+  vpsllq %xmm5, %xmm6, %xmm7
+  vpsrlw 16(%eax), %ymm8, %ymm9
+  vpsrld $5, %ymm10, %ymm11
+  vpsrld %xmm0, %ymm10, %ymm11
+  vpsrld (%rsp), %xmm12, %xmm13
+  vpsrlq %xmm1, %ymm14, %ymm15
+  vpsraw (%rsp), %ymm0, %ymm1
+  vpsrad %xmm2, %ymm3, %ymm4⸩ : List _root_.Directive
+-/
+#guard_msgs in
+#check ⸨prog|
+  psllw %xmm1, %xmm0
+  pslld (%rsp), %xmm1
+  psllq 16(%rax), %xmm2
+  psrlw %xmm3, %xmm4
+  psrld (%rsp), %xmm5
+  psrlq %xmm6, %xmm7
+  psraw 32(%rsp), %xmm8
+  psrad %xmm9, %xmm10
+  vpsllw %xmm0, %ymm1, %ymm2
+  vpslld (%rsp), %ymm3, %ymm4
+  vpsllq %xmm5, %xmm6, %xmm7
+  vpsrlw 16(%eax), %ymm8, %ymm9
+  vpsrld $5, %ymm10, %ymm11
+  vpsrld %xmm0, %ymm10, %ymm11
+  vpsrld (%rsp), %xmm12, %xmm13
+  vpsrlq %xmm1, %ymm14, %ymm15
+  vpsraw (%rsp), %ymm0, %ymm1
+  vpsrad %xmm2, %ymm3, %ymm4
+⸩
+
+-- AVX2 variable per-lane shifts
+/--
+info: ⸨prog|
+  vpsllvd %xmm0, %xmm1, %xmm2
+  vpsllvd (%rsp), %ymm3, %ymm4
+  vpsllvq %ymm5, %ymm6, %ymm7
+  vpsllvq 32(%rsp), %xmm8, %xmm9
+  vpsrlvd %ymm10, %ymm11, %ymm12
+  vpsrlvq (%rsp), %ymm13, %ymm14
+  vpsravd %xmm0, %xmm1, %xmm2
+  vpsravd 16(%rsp), %ymm3, %ymm4⸩ : List _root_.Directive
+-/
+#guard_msgs in
+#check ⸨prog|
+  vpsllvd %xmm0, %xmm1, %xmm2
+  vpsllvd (%rsp), %ymm3, %ymm4
+  vpsllvq %ymm5, %ymm6, %ymm7
+  vpsllvq 32(%rsp), %xmm8, %xmm9
+  vpsrlvd %ymm10, %ymm11, %ymm12
+  vpsrlvq (%rsp), %ymm13, %ymm14
+  vpsravd %xmm0, %xmm1, %xmm2
+  vpsravd 16(%rsp), %ymm3, %ymm4
+⸩
+
+-- Symbolic immediates disambiguate cleanly against reg/mem-count forms
+/--
+info: ⸨prog|
+  psllw $sym, %xmm0
+  vpsllw $sym, %ymm1, %ymm2
+  vpsrld $sym, %ymm1, %ymm2⸩ : List _root_.Directive
+-/
+#guard_msgs in
+#check ⸨prog|
+  psllw $sym, %xmm0
+  vpsllw $sym, %ymm1, %ymm2
+  vpsrld $sym, %ymm1, %ymm2
+⸩
+
+-- Reject mismatched widths
+/-- error: type error: w128 != w256 -/
+#guard_msgs in
+#check ⸨prog| psllw $3, %ymm0 ⸩
+
+/-- error: type error: w128 != w256 -/
+#guard_msgs in
+#check ⸨prog| vpsllw %ymm0, %ymm1, %ymm2 ⸩
+
+/-- error: type error: w128 != w256 -/
+#guard_msgs in
+#check ⸨prog| vpsllvd %xmm0, %ymm1, %ymm2 ⸩
+
+end simd_shifts
+
 end Tests

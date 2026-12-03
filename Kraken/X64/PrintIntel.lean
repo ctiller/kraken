@@ -195,7 +195,13 @@ instance {w} : ToString (Operation w) where toString op := op.toStr
 /-- The mnemonic of a move between a vector register and 32 or 64 bits elsewhere. -/
 def vmovName (n : Width) : String := if n == .W32 then "vmovd" else "vmovq"
 
-def AvxOperation.toStr {w} (op : AvxOperation w) (addr_w : Width := .W64) : String := match op with
+def AvxOperation.toStr {w} (op : AvxOperation w) (addr_w : Width := .W64) : String :=
+  let sseImm (mn : String) (dst : AvxReg w) (imm : ConstExpr) := s!"{mn} {dst}, {imm}"
+  let vexImm (mn : String) (dst src : AvxReg w) (imm : ConstExpr) := s!"{mn} {dst}, {src}, {imm}"
+  let sseCnt (mn : String) (dst : AvxReg w) (cnt : AvxRegOrMem .W128) := s!"{mn} {dst}, {cnt.toStr addr_w}"
+  let vexCnt (mn : String) (dst src : AvxReg w) (cnt : AvxRegOrMem .W128) := s!"{mn} {dst}, {src}, {cnt.toStr addr_w}"
+  let vexVar (mn : String) (dst src1 : AvxReg w) (src2 : AvxRegOrMem w) := s!"{mn} {dst}, {src1}, {src2.toStr addr_w}"
+  match op with
   | .movups dst src => s!"movups {dst.toStr addr_w}, {src.toStr addr_w}"
   | .vmovups dst src => s!"vmovups {dst.toStr addr_w}, {src.toStr addr_w}"
   | .movaps dst src => s!"movaps {dst.toStr addr_w}, {src.toStr addr_w}"
@@ -222,6 +228,43 @@ def AvxOperation.toStr {w} (op : AvxOperation w) (addr_w : Width := .W64) : Stri
   | .vprord dst src imm => s!"vprord {dst.toStr addr_w}, {src.toStr addr_w}, {imm}"
   | .vpsrld dst src imm => s!"vpsrld {dst.toStr addr_w}, {src.toStr addr_w}, {imm}"
   | .vpternlogd dst b c imm => s!"vpternlogd {dst.toStr addr_w}, {b.toStr addr_w}, {c.toStr addr_w}, {imm}"
+  | .psllwImm dst imm => sseImm "psllw" dst imm
+  | .psllqImm dst imm => sseImm "psllq" dst imm
+  | .psrlwImm dst imm => sseImm "psrlw" dst imm
+  | .psrlqImm dst imm => sseImm "psrlq" dst imm
+  | .psrawImm dst imm => sseImm "psraw" dst imm
+  | .psradImm dst imm => sseImm "psrad" dst imm
+  | .pslldq dst imm => sseImm "pslldq" dst imm
+  | .psrldq dst imm => sseImm "psrldq" dst imm
+  | .vpsllwImm dst src imm => vexImm "vpsllw" dst src imm
+  | .vpsllqImm dst src imm => vexImm "vpsllq" dst src imm
+  | .vpsrlwImm dst src imm => vexImm "vpsrlw" dst src imm
+  | .vpsrlqImm dst src imm => vexImm "vpsrlq" dst src imm
+  | .vpsrawImm dst src imm => vexImm "vpsraw" dst src imm
+  | .vpsradImm dst src imm => vexImm "vpsrad" dst src imm
+  | .vpslldq dst src imm => vexImm "vpslldq" dst src imm
+  | .vpsrldq dst src imm => vexImm "vpsrldq" dst src imm
+  | .psllwReg dst cnt => sseCnt "psllw" dst cnt
+  | .pslldReg dst cnt => sseCnt "pslld" dst cnt
+  | .psllqReg dst cnt => sseCnt "psllq" dst cnt
+  | .psrlwReg dst cnt => sseCnt "psrlw" dst cnt
+  | .psrldReg dst cnt => sseCnt "psrld" dst cnt
+  | .psrlqReg dst cnt => sseCnt "psrlq" dst cnt
+  | .psrawReg dst cnt => sseCnt "psraw" dst cnt
+  | .psradReg dst cnt => sseCnt "psrad" dst cnt
+  | .vpsllwReg dst src cnt => vexCnt "vpsllw" dst src cnt
+  | .vpslldReg dst src cnt => vexCnt "vpslld" dst src cnt
+  | .vpsllqReg dst src cnt => vexCnt "vpsllq" dst src cnt
+  | .vpsrlwReg dst src cnt => vexCnt "vpsrlw" dst src cnt
+  | .vpsrldReg dst src cnt => vexCnt "vpsrld" dst src cnt
+  | .vpsrlqReg dst src cnt => vexCnt "vpsrlq" dst src cnt
+  | .vpsrawReg dst src cnt => vexCnt "vpsraw" dst src cnt
+  | .vpsradReg dst src cnt => vexCnt "vpsrad" dst src cnt
+  | .vpsllvd dst src1 src2 => vexVar "vpsllvd" dst src1 src2
+  | .vpsllvq dst src1 src2 => vexVar "vpsllvq" dst src1 src2
+  | .vpsrlvd dst src1 src2 => vexVar "vpsrlvd" dst src1 src2
+  | .vpsrlvq dst src1 src2 => vexVar "vpsrlvq" dst src1 src2
+  | .vpsravd dst src1 src2 => vexVar "vpsravd" dst src1 src2
 instance {w} : ToString (Operation w) where toString op := op.toStr
 
 instance : ToString Instr where

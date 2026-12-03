@@ -357,6 +357,58 @@ syntax &"vmovd" : x64_vmov_gp_op
 /-- Move quadword between XMM and 64-bit GPR/memory or XMM (zeroing upper bits). -/
 syntax &"vmovq" : x64_vmov_gp_op
 
+/-- SSE2 packed immediate-shift mnemonics (`$imm, dst`). -/
+declare_syntax_cat x64_sse_shift_imm_op (behavior := both)
+syntax &"psllw"  : x64_sse_shift_imm_op
+syntax &"psllq"  : x64_sse_shift_imm_op
+syntax &"psrlw"  : x64_sse_shift_imm_op
+syntax &"psrlq"  : x64_sse_shift_imm_op
+syntax &"psraw"  : x64_sse_shift_imm_op
+syntax &"psrad"  : x64_sse_shift_imm_op
+syntax &"pslldq" : x64_sse_shift_imm_op
+syntax &"psrldq" : x64_sse_shift_imm_op
+
+/-- VEX packed immediate-shift mnemonics (`$imm, src, dst`). -/
+declare_syntax_cat x64_vex_shift_imm_op (behavior := both)
+syntax &"vpsllw"  : x64_vex_shift_imm_op
+syntax &"vpsllq"  : x64_vex_shift_imm_op
+syntax &"vpsrlw"  : x64_vex_shift_imm_op
+syntax &"vpsrlq"  : x64_vex_shift_imm_op
+syntax &"vpsraw"  : x64_vex_shift_imm_op
+syntax &"vpsrad"  : x64_vex_shift_imm_op
+syntax &"vpslldq" : x64_vex_shift_imm_op
+syntax &"vpsrldq" : x64_vex_shift_imm_op
+
+/-- SSE2 packed register/memory-count shift mnemonics (`count, dst`). -/
+declare_syntax_cat x64_sse_shift_reg_op (behavior := both)
+syntax &"psllw" : x64_sse_shift_reg_op
+syntax &"pslld" : x64_sse_shift_reg_op
+syntax &"psllq" : x64_sse_shift_reg_op
+syntax &"psrlw" : x64_sse_shift_reg_op
+syntax &"psrld" : x64_sse_shift_reg_op
+syntax &"psrlq" : x64_sse_shift_reg_op
+syntax &"psraw" : x64_sse_shift_reg_op
+syntax &"psrad" : x64_sse_shift_reg_op
+
+/-- VEX packed register/memory-count shift mnemonics (`count, src, dst`). -/
+declare_syntax_cat x64_vex_shift_reg_op (behavior := both)
+syntax &"vpsllw" : x64_vex_shift_reg_op
+syntax &"vpslld" : x64_vex_shift_reg_op
+syntax &"vpsllq" : x64_vex_shift_reg_op
+syntax &"vpsrlw" : x64_vex_shift_reg_op
+syntax &"vpsrld" : x64_vex_shift_reg_op
+syntax &"vpsrlq" : x64_vex_shift_reg_op
+syntax &"vpsraw" : x64_vex_shift_reg_op
+syntax &"vpsrad" : x64_vex_shift_reg_op
+
+/-- AVX2 per-lane variable shift mnemonics (`src2, src1, dst`). -/
+declare_syntax_cat x64_vex_shift_var_op (behavior := both)
+syntax &"vpsllvd" : x64_vex_shift_var_op
+syntax &"vpsllvq" : x64_vex_shift_var_op
+syntax &"vpsrlvd" : x64_vex_shift_var_op
+syntax &"vpsrlvq" : x64_vex_shift_var_op
+syntax &"vpsravd" : x64_vex_shift_var_op
+
 /-- Shift and rotate mnemonics (1- or 2-operand forms). -/
 declare_syntax_cat x64_shift_op (behavior := both)
 /-- Shift logical left. -/
@@ -446,6 +498,11 @@ syntax (priority := low) withPosition(x64_vmov_gp_op ppSpace lineEq x64_avx_reg 
 syntax withPosition(x64_vmov_gp_op ppSpace lineEq x64_avx_reg ", " lineEq x64_operand) : x64_instr
 syntax withPosition(x64_vmov_gp_op ppSpace lineEq x64_operand ", " lineEq x64_avx_reg) : x64_instr
 syntax &"vzeroupper" : x64_instr
+syntax withPosition(x64_sse_shift_imm_op ppSpace lineEq x64_imm ", " lineEq x64_avx_reg) : x64_instr
+syntax withPosition(x64_vex_shift_imm_op ppSpace lineEq x64_imm ", " lineEq x64_avx_reg ", " lineEq x64_avx_reg) : x64_instr
+syntax (priority := low) withPosition(x64_sse_shift_reg_op ppSpace lineEq x64_avx_operand ", " lineEq x64_avx_reg) : x64_instr
+syntax (priority := low) withPosition(x64_vex_shift_reg_op ppSpace lineEq x64_avx_operand ", " lineEq x64_avx_reg ", " lineEq x64_avx_reg) : x64_instr
+syntax withPosition(x64_vex_shift_var_op ppSpace lineEq x64_avx_operand ", " lineEq x64_avx_reg ", " lineEq x64_avx_reg) : x64_instr
 syntax withPosition(x64_shift_op ppSpace lineEq x64_operand) : x64_instr
 syntax withPosition(x64_shift_op ppSpace lineEq x64_shift_count ", " lineEq x64_operand) : x64_instr
 syntax withPosition(x64_shd_op ppSpace lineEq x64_shift_count ", " lineEq x64_reg ", " lineEq x64_operand) : x64_instr

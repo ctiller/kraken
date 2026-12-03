@@ -801,6 +801,41 @@ private def delabVmovGpOp (nExpr : Expr) : DelabM (TSyntax `x64_vmov_gp_op) := d
   | some .W64 => `(x64_vmov_gp_op| vmovq)
   | _         => failure
 
+private def delabSseShiftImmOp (op : TSyntax `x64_sse_shift_imm_op) (w? : Option AvxWidth) :
+    X64DelabM (TSyntax `x64_instr) := do
+  unless w? == some .W128 do failure
+  let dst ← withNaryArg 1 delabAvxReg
+  let imm := mkImm (← withNaryArg 2 delabConstExpr)
+  `(x64_instr| $op:x64_sse_shift_imm_op $imm:x64_imm, $dst:x64_avx_reg)
+
+private def delabVexShiftImmOp (op : TSyntax `x64_vex_shift_imm_op) :
+    X64DelabM (TSyntax `x64_instr) := do
+  let dst ← withNaryArg 1 delabAvxReg
+  let src ← withNaryArg 2 delabAvxReg
+  let imm := mkImm (← withNaryArg 3 delabConstExpr)
+  `(x64_instr| $op:x64_vex_shift_imm_op $imm:x64_imm, $src:x64_avx_reg, $dst:x64_avx_reg)
+
+private def delabSseShiftRegOp (op : TSyntax `x64_sse_shift_reg_op) (aw : Width) (w? : Option AvxWidth) :
+    X64DelabM (TSyntax `x64_instr) := do
+  unless w? == some .W128 do failure
+  let dst ← withNaryArg 1 delabAvxReg
+  let cnt ← withNaryArg 2 (delabAvxRegOrMem aw)
+  `(x64_instr| $op:x64_sse_shift_reg_op $cnt:x64_avx_operand, $dst:x64_avx_reg)
+
+private def delabVexShiftRegOp (op : TSyntax `x64_vex_shift_reg_op) (aw : Width) :
+    X64DelabM (TSyntax `x64_instr) := do
+  let dst ← withNaryArg 1 delabAvxReg
+  let src ← withNaryArg 2 delabAvxReg
+  let cnt ← withNaryArg 3 (delabAvxRegOrMem aw)
+  `(x64_instr| $op:x64_vex_shift_reg_op $cnt:x64_avx_operand, $src:x64_avx_reg, $dst:x64_avx_reg)
+
+private def delabVexShiftVarOp (op : TSyntax `x64_vex_shift_var_op) (aw : Width) :
+    X64DelabM (TSyntax `x64_instr) := do
+  let dst ← withNaryArg 1 delabAvxReg
+  let src1 ← withNaryArg 2 delabAvxReg
+  let src2 ← withNaryArg 3 (delabAvxRegOrMem aw)
+  `(x64_instr| $op:x64_vex_shift_var_op $src2:x64_avx_operand, $src1:x64_avx_reg, $dst:x64_avx_reg)
+
 /-- Delaborate an `AvxOperation w` inside `Instr.avx aw w op` into an `x64_instr`. -/
 private def delabAvxOperation (aw : Width) (w? : Option AvxWidth) : X64DelabM (TSyntax `x64_instr) := do
   match_expr ← getExpr with
@@ -863,6 +898,43 @@ private def delabAvxOperation (aw : Width) (w? : Option AvxWidth) : X64DelabM (T
   | AvxOperation.vzeroupper _ =>
     unless w? == some .W128 do failure
     `(x64_instr| vzeroupper)
+  | AvxOperation.psllwImm  _ _ _ => delabSseShiftImmOp (← `(x64_sse_shift_imm_op| psllw))  w?
+  | AvxOperation.psllqImm  _ _ _ => delabSseShiftImmOp (← `(x64_sse_shift_imm_op| psllq))  w?
+  | AvxOperation.psrlwImm  _ _ _ => delabSseShiftImmOp (← `(x64_sse_shift_imm_op| psrlw))  w?
+  | AvxOperation.psrlqImm  _ _ _ => delabSseShiftImmOp (← `(x64_sse_shift_imm_op| psrlq))  w?
+  | AvxOperation.psrawImm  _ _ _ => delabSseShiftImmOp (← `(x64_sse_shift_imm_op| psraw))  w?
+  | AvxOperation.psradImm  _ _ _ => delabSseShiftImmOp (← `(x64_sse_shift_imm_op| psrad))  w?
+  | AvxOperation.pslldq    _ _ _ => delabSseShiftImmOp (← `(x64_sse_shift_imm_op| pslldq)) w?
+  | AvxOperation.psrldq    _ _ _ => delabSseShiftImmOp (← `(x64_sse_shift_imm_op| psrldq)) w?
+  | AvxOperation.vpsllwImm _ _ _ _ => delabVexShiftImmOp (← `(x64_vex_shift_imm_op| vpsllw))
+  | AvxOperation.vpsllqImm _ _ _ _ => delabVexShiftImmOp (← `(x64_vex_shift_imm_op| vpsllq))
+  | AvxOperation.vpsrlwImm _ _ _ _ => delabVexShiftImmOp (← `(x64_vex_shift_imm_op| vpsrlw))
+  | AvxOperation.vpsrlqImm _ _ _ _ => delabVexShiftImmOp (← `(x64_vex_shift_imm_op| vpsrlq))
+  | AvxOperation.vpsrawImm _ _ _ _ => delabVexShiftImmOp (← `(x64_vex_shift_imm_op| vpsraw))
+  | AvxOperation.vpsradImm _ _ _ _ => delabVexShiftImmOp (← `(x64_vex_shift_imm_op| vpsrad))
+  | AvxOperation.vpslldq   _ _ _ _ => delabVexShiftImmOp (← `(x64_vex_shift_imm_op| vpslldq))
+  | AvxOperation.vpsrldq   _ _ _ _ => delabVexShiftImmOp (← `(x64_vex_shift_imm_op| vpsrldq))
+  | AvxOperation.psllwReg  _ _ _ => delabSseShiftRegOp (← `(x64_sse_shift_reg_op| psllw)) aw w?
+  | AvxOperation.pslldReg  _ _ _ => delabSseShiftRegOp (← `(x64_sse_shift_reg_op| pslld)) aw w?
+  | AvxOperation.psllqReg  _ _ _ => delabSseShiftRegOp (← `(x64_sse_shift_reg_op| psllq)) aw w?
+  | AvxOperation.psrlwReg  _ _ _ => delabSseShiftRegOp (← `(x64_sse_shift_reg_op| psrlw)) aw w?
+  | AvxOperation.psrldReg  _ _ _ => delabSseShiftRegOp (← `(x64_sse_shift_reg_op| psrld)) aw w?
+  | AvxOperation.psrlqReg  _ _ _ => delabSseShiftRegOp (← `(x64_sse_shift_reg_op| psrlq)) aw w?
+  | AvxOperation.psrawReg  _ _ _ => delabSseShiftRegOp (← `(x64_sse_shift_reg_op| psraw)) aw w?
+  | AvxOperation.psradReg  _ _ _ => delabSseShiftRegOp (← `(x64_sse_shift_reg_op| psrad)) aw w?
+  | AvxOperation.vpsllwReg _ _ _ _ => delabVexShiftRegOp (← `(x64_vex_shift_reg_op| vpsllw)) aw
+  | AvxOperation.vpslldReg _ _ _ _ => delabVexShiftRegOp (← `(x64_vex_shift_reg_op| vpslld)) aw
+  | AvxOperation.vpsllqReg _ _ _ _ => delabVexShiftRegOp (← `(x64_vex_shift_reg_op| vpsllq)) aw
+  | AvxOperation.vpsrlwReg _ _ _ _ => delabVexShiftRegOp (← `(x64_vex_shift_reg_op| vpsrlw)) aw
+  | AvxOperation.vpsrldReg _ _ _ _ => delabVexShiftRegOp (← `(x64_vex_shift_reg_op| vpsrld)) aw
+  | AvxOperation.vpsrlqReg _ _ _ _ => delabVexShiftRegOp (← `(x64_vex_shift_reg_op| vpsrlq)) aw
+  | AvxOperation.vpsrawReg _ _ _ _ => delabVexShiftRegOp (← `(x64_vex_shift_reg_op| vpsraw)) aw
+  | AvxOperation.vpsradReg _ _ _ _ => delabVexShiftRegOp (← `(x64_vex_shift_reg_op| vpsrad)) aw
+  | AvxOperation.vpsllvd   _ _ _ _ => delabVexShiftVarOp (← `(x64_vex_shift_var_op| vpsllvd)) aw
+  | AvxOperation.vpsllvq   _ _ _ _ => delabVexShiftVarOp (← `(x64_vex_shift_var_op| vpsllvq)) aw
+  | AvxOperation.vpsrlvd   _ _ _ _ => delabVexShiftVarOp (← `(x64_vex_shift_var_op| vpsrlvd)) aw
+  | AvxOperation.vpsrlvq   _ _ _ _ => delabVexShiftVarOp (← `(x64_vex_shift_var_op| vpsrlvq)) aw
+  | AvxOperation.vpsravd   _ _ _ _ => delabVexShiftVarOp (← `(x64_vex_shift_var_op| vpsravd)) aw
   | _ => failure
 
 /-- Delaborate an `Instr` into an `x64_instr`. Fails for open or non-canonical instructions so the enclosing
