@@ -955,6 +955,22 @@ sha256msg1 %xmm4, %xmm5
 sha256msg2 16(%rsp), %xmm6
 ⸩,
     ⸨prog|
+aesenc %xmm0, %xmm1
+aesenc 16(%rsp), %xmm2
+aesenclast %xmm3, %xmm4
+aesdec (%rax), %xmm5
+aesdeclast %xmm6, %xmm7
+aesimc %xmm8, %xmm9
+aeskeygenassist $0x1b, (%rsp), %xmm10
+vaesenc %xmm2, %xmm1, %xmm0
+vaesenc (%rsp), %ymm3, %ymm4
+vaesenclast %zmm5, %zmm6, %zmm7
+vaesdec %ymm8, %ymm9, %ymm10
+vaesdeclast (%rax), %zmm11, %zmm12
+vaesimc (%rsp), %xmm13
+vaeskeygenassist $0x36, %xmm14, %xmm15
+⸩,
+    ⸨prog|
 vmovdqu32 (%rsp), %zmm0
 vmovdqa32 %zmm1, 64(%rsp)
 vpaddd %zmm2, %zmm3, %zmm4
@@ -1005,6 +1021,37 @@ info: ⸨prog|
   vprord $7, %zmm7, %zmm8
   vpsrld $3, %xmm9, %xmm10
   vpternlogd $0xca, %zmm11, %zmm12, %zmm13
+⸩
+
+/--
+info: ⸨prog|
+  aesenc %xmm0, %xmm1
+  aesenclast 16(%rsp), %xmm2
+  aesdec %xmm3, %xmm4
+  aesdeclast (%rax), %xmm5
+  aesimc %xmm6, %xmm7
+  aeskeygenassist $27, (%rsp), %xmm8
+  vaesenc %xmm2, %xmm1, %xmm0
+  vaesenclast (%rsp), %ymm3, %ymm4
+  vaesdec %zmm5, %zmm6, %zmm7
+  vaesdeclast (%rax), %zmm8, %zmm9
+  vaesimc (%rsp), %xmm10
+  vaeskeygenassist $54, %xmm11, %xmm12⸩ : List _root_.Directive
+-/
+#guard_msgs in
+#check ⸨prog|
+  aesenc %xmm0, %xmm1
+  aesenclast 16(%rsp), %xmm2
+  aesdec %xmm3, %xmm4
+  aesdeclast (%rax), %xmm5
+  aesimc %xmm6, %xmm7
+  aeskeygenassist $0x1b, (%rsp), %xmm8
+  vaesenc %xmm2, %xmm1, %xmm0
+  vaesenclast (%rsp), %ymm3, %ymm4
+  vaesdec %zmm5, %zmm6, %zmm7
+  vaesdeclast (%rax), %zmm8, %zmm9
+  vaesimc (%rsp), %xmm10
+  vaeskeygenassist $0x36, %xmm11, %xmm12
 ⸩
 
 variable (rest : List _root_.Directive) in

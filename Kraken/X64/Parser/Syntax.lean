@@ -332,10 +332,35 @@ syntax &"pshufb" : x64_avx_op
 syntax &"sha256msg1" : x64_avx_op
 /-- Perform a final calculation for the next four SHA-256 message dwords. -/
 syntax &"sha256msg2" : x64_avx_op
+/-- Perform one round of an AES encryption flow (AES-NI). -/
+syntax &"aesenc" : x64_avx_op
+/-- Perform the last round of an AES encryption flow (AES-NI). -/
+syntax &"aesenclast" : x64_avx_op
+/-- Perform one round of an AES decryption flow (AES-NI). -/
+syntax &"aesdec" : x64_avx_op
+/-- Perform the last round of an AES decryption flow (AES-NI). -/
+syntax &"aesdeclast" : x64_avx_op
+/-- Perform the AES InvMixColumn transformation (AES-NI). -/
+syntax &"aesimc" : x64_avx_op
+/-- Perform the AES InvMixColumn transformation (AVX). -/
+syntax &"vaesimc" : x64_avx_op
 /-- Move unaligned packed 32-bit integer values (AVX-512). -/
 syntax &"vmovdqu32" : x64_avx_op
 /-- Move aligned packed 32-bit integer values (AVX-512). -/
 syntax &"vmovdqa32" : x64_avx_op
+
+/-- VEX/EVEX 3-operand vector instruction mnemonics (`src2, src1, dst`). -/
+declare_syntax_cat x64_avx3_op (behavior := both)
+/-- Add packed 32-bit integers (AVX/AVX-512). -/
+syntax &"vpaddd" : x64_avx3_op
+/-- Perform one round of an AES encryption flow (AVX/VAES). -/
+syntax &"vaesenc" : x64_avx3_op
+/-- Perform the last round of an AES encryption flow (AVX/VAES). -/
+syntax &"vaesenclast" : x64_avx3_op
+/-- Perform one round of an AES decryption flow (AVX/VAES). -/
+syntax &"vaesdec" : x64_avx3_op
+/-- Perform the last round of an AES decryption flow (AVX/VAES). -/
+syntax &"vaesdeclast" : x64_avx3_op
 
 /-- SSE/AVX vector instruction mnemonics taking an 8-bit immediate (`$imm, src, dst`). -/
 declare_syntax_cat x64_avx_imm_op (behavior := both)
@@ -345,6 +370,10 @@ syntax &"pshufd" : x64_avx_imm_op
 syntax &"palignr" : x64_avx_imm_op
 /-- Variable blend packed words (SSE4.1). -/
 syntax &"pblendw" : x64_avx_imm_op
+/-- Assist in AES round key generation (AES-NI). -/
+syntax &"aeskeygenassist" : x64_avx_imm_op
+/-- Assist in AES round key generation (AVX). -/
+syntax &"vaeskeygenassist" : x64_avx_imm_op
 /-- Rotate packed doublewords right by immediate count (AVX-512). -/
 syntax &"vprord" : x64_avx_imm_op
 /-- Shift packed doublewords logical right by immediate count (AVX-512). -/
@@ -439,7 +468,7 @@ syntax withPosition(x64_lea_op ppSpace lineEq x64_mem ", " lineEq x64_reg) : x64
 syntax withPosition(x64_avx_op ppSpace lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
 syntax withPosition(&"sha256rnds2" ppSpace lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
 syntax withPosition(&"sha256rnds2" ppSpace lineEq x64_avx_reg ", "  x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
-syntax withPosition(&"vpaddd" ppSpace lineEq x64_avx_operand ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
+syntax withPosition(x64_avx3_op ppSpace lineEq x64_avx_operand ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
 syntax withPosition(x64_avx_imm_op ppSpace lineEq x64_imm ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
 syntax withPosition(&"vpternlogd" ppSpace lineEq x64_imm ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
 syntax (priority := low) withPosition(x64_vmov_gp_op ppSpace lineEq x64_avx_reg ", " lineEq x64_avx_reg) : x64_instr
