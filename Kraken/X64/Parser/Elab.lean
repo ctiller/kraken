@@ -825,6 +825,12 @@ def elabInstr (stx : TSyntax `x64_instr) : TermElabM Expr := withRef stx do
   | `(x64_instr| rep $op:x64_string_op) => elabStringInstr op true .W64
   | `(x64_instr| addr32 $op:x64_string_op) => elabStringInstr op false .W32
   | `(x64_instr| addr32 rep $op:x64_string_op) => elabStringInstr op true .W32
+  | `(x64_instr| leave) | `(x64_instr| leaveq) =>
+    mkClosedInstr .leave
+  | `(x64_instr| pushf) | `(x64_instr| pushfq) =>
+    mkClosedInstr .pushf
+  | `(x64_instr| popf) | `(x64_instr| popfq) =>
+    mkClosedInstr .popf
   | `(x64_instr| ret) | `(x64_instr| retq) =>
     mkClosedInstr .ret
   | `(x64_instr| cld) =>

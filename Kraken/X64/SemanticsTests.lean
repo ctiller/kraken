@@ -71,6 +71,21 @@ private def busy : MachineData :=
 #guard (runOp .std busy >>= runOp .std) == some { busy with df := true }
 #guard (runOp .std busy >>= runOp .cld) == some busy
 
+/-! `popf` rejects unmodeled user-modifiable flags (TF, NT, AC, ID). -/
+
+private def popfEffect (v : Int) : Effects :=
+  let : AddressSize := ⟨.W64⟩
+  let st : MachineData := { regs := { rsp := 0x1000 }, dmem := Mem.storeInt s.dmem 0x1000 8 v }
+  Operation.interp (w := .W64) .popf ⟨0, 1⟩ st (fun st => .done ⟨st, 1⟩) (fun _ _ => .unimplemented "jump")
+
+private partial def isUnimplemented : Effects → Bool
+  | .unimplemented _ => true
+  | .require_read_access _ ok => isUnimplemented (ok ())
+  | _ => false
+
+#guard [0x100, 0x4000, 0x40000, 0x200000].all (isUnimplemented <| popfEffect ·)
+#guard !isUnimplemented (popfEffect 0x202)
+
 #guard match ConstExpr.interp (.add (.label "missing") (.int64 4)) ⟨0, 5⟩ (fun _ => .done ⟨s, 0⟩) with
   | .resolve_label l _ => l == "missing"
   | _ => false

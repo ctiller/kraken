@@ -660,6 +660,28 @@ set_option maxHeartbeats 1000000
     s.load rsp w (fun val s =>
     let s := { s with regs := s.regs.set64 .rsp (rsp + w.bytesv) }
     s.set dst val p next)
+  | .leave =>
+    let rbp := s.regs.get64 .rbp
+    s.load rbp .W64 (fun val s =>
+    next { s with regs := (s.regs.set64 .rsp (rbp + 8)).set64 .rbp val })
+  | .pushf =>
+    -- Reserved bit 1 and IF (bit 9) are set in user mode; RF and VM are pushed as 0.
+    let bit (b : Bool) (i : Nat) : BitVec 64 := (BitVec.ofBool b).zeroExtend 64 <<< i
+    let rflags : BitVec 64 :=
+      0x202#64 ||| bit s.status.cf 0 ||| bit s.status.pf 2 ||| bit s.status.af 4 |||
+      bit s.status.zf 6 ||| bit s.status.sf 7 ||| bit s.df 10 ||| bit s.status.of 11
+    let rsp := s.regs.get64 .rsp - 8
+    { s with regs := s.regs.set64 .rsp rsp }.store rsp (w := .W64) rflags next
+  | .popf =>
+    let rsp := s.regs.get64 .rsp
+    s.load rsp .W64 (fun val s =>
+    -- TF (bit 8) traps; NT (14), AC (18), and ID (21) are user-modifiable but unmodeled.
+    if val.getLsbD 8 then .unimplemented "popf: TF is not modeled" else
+    if val &&& 0x244000#64 != 0#64 then .unimplemented "popf: NT/AC/ID not modeled" else
+    let status : StatusFlags := {
+      cf := val.getLsbD 0, pf := val.getLsbD 2, af := val.getLsbD 4,
+      zf := val.getLsbD 6, sf := val.getLsbD 7, of := val.getLsbD 11 }
+    next { s with regs := s.regs.set64 .rsp (rsp + 8), status, df := val.getLsbD 10 })
   -- The pointers move up when the direction flag is clear and down when it is set.
   | .movs rep =>
     let delta : Int := if s.df then -w.bytes else w.bytes

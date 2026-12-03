@@ -35,7 +35,8 @@ def corpus : List String := [
   "movb $1, (%eax)", "movl %eax, 4(%r8d,%r9d,2)", "movq (%rax,%rbx), %rcx",
   "movq 8(%rip), %rax", "movsx %al, %ecx", "movzx %bx, %rdx", "movsbq %al, %rax",
   "movzwl %cx, %edx", "movsbl (%rsp), %ecx", "movzwq 8(%rax), %rdx", "movslq (%rax), %rbx",
-  "movsxd %eax, %rbx", "pushq %rbx", "pushq $7", "pushw (%rsp)", "popq %rax", "popq 8(%rsp)",
+  "movsxd %eax, %rbx", "pushq %rbx", "pushq $7", "pushw $42", "pushw (%rsp)", "popq %rax",
+  "popq 8(%rsp)", "leave", "pushfq", "popfq",
   "sete %al", "setnz 3(%rsp)", "setb %dh", "setae %bl", "seta %cl", "setbe %al",
   "setl %al", "setle %al", "seto %al", "setno %al", "sets %al", "setns %al",
   "setp %al", "setnp %al", "setge %al", "setg %al",
@@ -113,6 +114,15 @@ run_meta do
 
 run_meta do
   assert! ← ["cmove %ax, %bx", "cmovzl %eax, %ebx", "cmovnew %ax, %bx", "cmovnel %eax, %ebx", "cmovneq %rax, %rbx"].allM roundtrips
+  assert! ← ["leaveq", "pushf", "popf"].allM roundtrips
+
+-- Intel printing: 16-bit immediate push needs `word ptr` so GNU as encodes a 16-bit push.
+#guard toString (Instr.regular .W64 .W16 (.push (.imm (.int64 42)))) == "push word ptr 42"
+#guard toString (Instr.regular .W64 .W16 (.push (.imm (.label "sym")))) == "push word ptr OFFSET sym"
+#guard toString (Instr.regular .W64 .W64 (.push (.imm (.int64 42)))) == "push 42"
+#guard toString (Instr.regular .W64 .W64 .leave) == "leave"
+#guard toString (Instr.regular .W64 .W64 .pushf) == "pushfq"
+#guard toString (Instr.regular .W64 .W64 .popf) == "popfq"
 
 -- Printed form is canonical AT&T.
 run_meta do

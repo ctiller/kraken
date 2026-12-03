@@ -872,6 +872,43 @@ info: ⸨prog|
 #guard_msgs (whitespace := lax) in
 #check ⸨prog| cld; std ⸩
 
+section leave_pushf_popf
+
+/--
+info: ⸨prog|
+  leave
+  leave
+  pushfq
+  pushfq
+  popfq
+  popfq⸩ : List _root_.Directive
+-/
+#guard_msgs in
+#check ⸨prog|
+  leave
+  leaveq
+  pushf
+  pushfq
+  popf
+  popfq
+⸩
+
+#guard ⸨instr| leave ⸩ = Instr.regular .W64 .W64 .leave
+#guard ⸨instr| leaveq ⸩ = Instr.regular .W64 .W64 .leave
+#guard ⸨instr| pushf ⸩ = Instr.regular .W64 .W64 .pushf
+#guard ⸨instr| pushfq ⸩ = Instr.regular .W64 .W64 .pushf
+#guard ⸨instr| popf ⸩ = Instr.regular .W64 .W64 .popf
+#guard ⸨instr| popfq ⸩ = Instr.regular .W64 .W64 .popf
+
+run_meta do
+  assert! ← [⸨prog|
+leave
+pushfq
+popfq
+⸩].allM agreesWithCombinatorParser
+
+end leave_pushf_popf
+
 section string_instructions
 
 run_meta do

@@ -144,8 +144,14 @@ def Operation.toStr {w} (op : Operation w) (addr_w : Width := .W64) : String := 
     let m := if w == .W64 && w' == .W32 then "movsxd" else "movsx"
     s!"{m} {dst.toStr addr_w}, {src.toStr addr_w}"
   | .movzx dst src => s!"movzx {dst.toStr addr_w}, {src.toStr addr_w}"
-  | .push src => s!"push {src.toStr addr_w}"
+  | .push src =>
+    match w, src with
+    | .W16, .imm _ => s!"push word ptr {src.toStr addr_w}"
+    | _, _ => s!"push {src.toStr addr_w}"
   | .pop dst => s!"pop {dst.toStr addr_w}"
+  | .leave => "leave"
+  | .pushf => "pushfq"
+  | .popf => "popfq"
   | .movs rep => s!"{stringPrefix addr_w rep}movs{stringSuffix w}"
   | .stos rep => s!"{stringPrefix addr_w rep}stos{stringSuffix w}"
   | .setcc cc dst => s!"set{cc} {dst.toStr addr_w}"

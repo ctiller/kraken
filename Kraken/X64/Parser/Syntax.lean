@@ -457,6 +457,12 @@ syntax withPosition(&"rep" ppSpace lineEq x64_string_op) : x64_instr
 /-- 32-bit addressing, which the implicit operands of a string instruction cannot show. -/
 syntax withPosition(&"addr32" ppSpace lineEq x64_string_op) : x64_instr
 syntax withPosition(&"addr32" ppSpace lineEq &"rep" ppSpace lineEq x64_string_op) : x64_instr
+syntax &"leave"  : x64_instr
+syntax &"leaveq" : x64_instr
+syntax &"pushf"  : x64_instr
+syntax &"pushfq" : x64_instr
+syntax &"popf"   : x64_instr
+syntax &"popfq"  : x64_instr
 syntax &"ret"  : x64_instr
 syntax &"retq" : x64_instr
 syntax &"cld"  : x64_instr
