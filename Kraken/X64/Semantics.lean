@@ -304,6 +304,24 @@ end Sha256
 def BitVec.mapLanes {w : Nat} (c : Nat) (f : BitVec c → BitVec c) (a : BitVec w) : BitVec w :=
   BitVec.ofLanes w c fun i => f (a.lane c i)
 
+/-- Even `c`-bit lanes apply `sub`, odd lanes apply `add`. -/
+def BitVec.addSubLanes {w : Nat} (c : Nat) (sub add : BitVec c → BitVec c → BitVec c)
+    (a b : BitVec w) : BitVec w :=
+  BitVec.ofLanes w c fun i =>
+    (if i % 2 == 0 then sub else add) (a.lane c i) (b.lane c i)
+
+/-- Horizontal operation within each 128-bit block: the low half applies `f` to adjacent pairs of
+`c`-bit lanes from `a`, the high half from `b`. -/
+def BitVec.horizLanes {w : Nat} (c : Nat) (f : BitVec c → BitVec c → BitVec c)
+    (a b : BitVec w) : BitVec w :=
+  let perBlock := 128 / c
+  let half := perBlock / 2
+  BitVec.ofLanes w c fun i =>
+    let base := perBlock * (i / perBlock)
+    let j := i % perBlock
+    if j < half then f (a.lane c (base + 2 * j)) (a.lane c (base + 2 * j + 1))
+    else f (b.lane c (base + 2 * (j - half))) (b.lane c (base + 2 * (j - half) + 1))
+
 /-- Any bitwise function of three vectors, given by its truth table.
 
 Bit `4x + 2y + z` of `imm` is the output for input bits `x` of `a`, `y` of `b`, and `z` of `c`. -/
@@ -330,6 +348,19 @@ def sseBinOp (op : Float32 → Float32 → Float32) (a b : BitVec 32) : BitVec 3
   if a.toFloat32.isNaN then a ||| 0x400000#32
   else if b.toFloat32.isNaN then b ||| 0x400000#32
   else let r := op a.toFloat32 b.toFloat32; if r.isNaN then 0xffc00000#32 else r.toBitVec
+
+def BitVec.toFloat (v : BitVec 64) : Float :=
+  Float.ofBits (UInt64.ofBitVec v)
+
+def Float.toBitVec (f : Float) : BitVec 64 :=
+  UInt64.toBitVec (Float.toBits f)
+
+/-- `sseBinOp` for double precision (binary64: quiet bit `0x0008000000000000`, default NaN
+`0xfff8000000000000`). -/
+def sseBinOp64 (op : Float → Float → Float) (a b : BitVec 64) : BitVec 64 :=
+  if a.toFloat.isNaN then a ||| 0x0008000000000000#64
+  else if b.toFloat.isNaN then b ||| 0x0008000000000000#64
+  else let r := op a.toFloat b.toFloat; if r.isNaN then 0xfff8000000000000#64 else r.toBitVec
 
 structure StatusFlags where
   cf : Bool
@@ -946,6 +977,14 @@ set_option maxHeartbeats 1000000
   | .std => next { s with df := true }
   | nop _ | nopalign _ _ => next s
 
+/-- Horizontal addition within each 128-bit block. The Intel SDM pseudocode (`SRC[63:32] + SRC[31:0]`)
+and figures (`xmm[31:0] + xmm[63:32]`) disagree on operand order, which decides which NaN payload
+wins when both elements of a pair are NaN, so either order is allowed. -/
+def BitVec.horizAdd {w : Nat} (c : Nat) (add : BitVec c → BitVec c → BitVec c)
+    (a b : BitVec w) (k : BitVec w → Effects) : Effects :=
+  undefined fun (swap : Bool) =>
+    k (BitVec.horizLanes c (if swap then fun x y => add y x else add) a b)
+
 -- AVX Operations Interpreter
 def AvxOperation.interp [address_size : AddressSize]
   {w} (i : AvxOperation w) (p : Std.Rco Int64) (s : MachineData)
@@ -965,6 +1004,54 @@ match i with
     src.interp s p (checkAlign := true) (fun a s =>
     dst.interp s p (fun b s =>
       s.setAvxLegacy dst (BitVec.packedBinOp 32 (sseBinOp (· + ·)) b a) p next))
+  | .addsubps dst src =>
+    src.interp s p (checkAlign := true) (fun b s =>
+    dst.interp s p (fun a s =>
+      s.setAvxLegacy dst (BitVec.addSubLanes 32 (sseBinOp (· - ·)) (sseBinOp (· + ·)) a b) p next))
+  | .addsubpd dst src =>
+    src.interp s p (checkAlign := true) (fun b s =>
+    dst.interp s p (fun a s =>
+      s.setAvxLegacy dst (BitVec.addSubLanes 64 (sseBinOp64 (· - ·)) (sseBinOp64 (· + ·)) a b) p next))
+  | .haddps dst src =>
+    src.interp s p (checkAlign := true) (fun b s =>
+    dst.interp s p (fun a s =>
+      BitVec.horizAdd 32 (sseBinOp (· + ·)) a b (fun r => s.setAvxLegacy dst r p next)))
+  | .haddpd dst src =>
+    src.interp s p (checkAlign := true) (fun b s =>
+    dst.interp s p (fun a s =>
+      BitVec.horizAdd 64 (sseBinOp64 (· + ·)) a b (fun r => s.setAvxLegacy dst r p next)))
+  | .hsubps dst src =>
+    src.interp s p (checkAlign := true) (fun b s =>
+    dst.interp s p (fun a s =>
+      s.setAvxLegacy dst (BitVec.horizLanes 32 (sseBinOp (· - ·)) a b) p next))
+  | .hsubpd dst src =>
+    src.interp s p (checkAlign := true) (fun b s =>
+    dst.interp s p (fun a s =>
+      s.setAvxLegacy dst (BitVec.horizLanes 64 (sseBinOp64 (· - ·)) a b) p next))
+  | .vaddsubps dst src1 src2 =>
+    src2.interp s p (fun b s =>
+    src1.interp s p (fun a s =>
+      s.setAvx dst (BitVec.addSubLanes 32 (sseBinOp (· - ·)) (sseBinOp (· + ·)) a b) p next))
+  | .vaddsubpd dst src1 src2 =>
+    src2.interp s p (fun b s =>
+    src1.interp s p (fun a s =>
+      s.setAvx dst (BitVec.addSubLanes 64 (sseBinOp64 (· - ·)) (sseBinOp64 (· + ·)) a b) p next))
+  | .vhaddps dst src1 src2 =>
+    src2.interp s p (fun b s =>
+    src1.interp s p (fun a s =>
+      BitVec.horizAdd 32 (sseBinOp (· + ·)) a b (fun r => s.setAvx dst r p next)))
+  | .vhaddpd dst src1 src2 =>
+    src2.interp s p (fun b s =>
+    src1.interp s p (fun a s =>
+      BitVec.horizAdd 64 (sseBinOp64 (· + ·)) a b (fun r => s.setAvx dst r p next)))
+  | .vhsubps dst src1 src2 =>
+    src2.interp s p (fun b s =>
+    src1.interp s p (fun a s =>
+      s.setAvx dst (BitVec.horizLanes 32 (sseBinOp (· - ·)) a b) p next))
+  | .vhsubpd dst src1 src2 =>
+    src2.interp s p (fun b s =>
+    src1.interp s p (fun a s =>
+      s.setAvx dst (BitVec.horizLanes 64 (sseBinOp64 (· - ·)) a b) p next))
   -- Legacy SSE memory operands must be 16-byte aligned, except for `movdqu`.
   | .movdqu dst src => src.interp s p (fun val s => s.setAvxLegacy dst val p next)
   | .movdqa dst src =>

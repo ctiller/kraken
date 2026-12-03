@@ -79,3 +79,68 @@ private def busy : MachineData :=
     Operation.interp (w := .W64) (.jcc .z "missing_target") ⟨0, 2⟩ { s with status := { s.status with zf := true } } (fun st => .done ⟨st, 2⟩) (fun a st => .done ⟨st, a⟩)) with
   | .resolve_label l _ => l == "missing_target"
   | _ => false
+
+/-! `haddps`/`haddpd` and VEX forms allow either addition operand order when a horizontal pair
+contains two distinct NaNs (Intel SDM pseudocode vs figure discrepancy). -/
+
+private def runAvxSwap {w} (op : AvxOperation w) (st : MachineData) (swap : Bool) : Option MachineData :=
+  letI : AddressSize := ⟨.W64⟩
+  let rec go : Effects → Option MachineData
+    | .done m => some m.data
+    | .require_read_access _ ok => go (ok ())
+    | @Effects.undefined _ t cont =>
+      match t with
+      | .bool => go (cont swap)
+      | _ => none
+    | _ => none
+  go (op.interp ⟨0, 1⟩ st fun st => .done ⟨st, 1⟩)
+
+private def mkXmm32 (l0 l1 l2 l3 : BitVec 32) : ZmmValue :=
+  (BitVec.ofLanes 128 32 fun | 0 => l0 | 1 => l1 | 2 => l2 | _ => l3).zeroExtend 512
+
+private def mkXmm64 (l0 l1 : BitVec 64) : ZmmValue :=
+  (BitVec.ofLanes 128 64 fun | 0 => l0 | _ => l1).zeroExtend 512
+
+-- Single-precision pair with two distinct NaNs (SNaN 0x7f800001 and QNaN 0x7fc00042):
+-- `swap = false` yields quieted low lane (0x7fc00001); `swap = true` yields high lane (0x7fc00042).
+private def twoNaN32State : MachineData :=
+  { s with zmms := {
+      zmm0 := mkXmm32 0x7f800001#32 0x7fc00042#32 0x3f800000#32 0x7f800005#32
+      zmm1 := mkXmm32 0x7fc00011#32 0xff800022#32 0x40000000#32 0x40400000#32 } }
+
+#guard (runAvxSwap (.haddps (.avx (.xmm .mm0)) (.avx (.xmm .mm1))) twoNaN32State false).map (·.zmms.zmm0) ==
+  some (mkXmm32 0x7fc00001#32 0x7fc00005#32 0x7fc00011#32 0x40a00000#32)
+#guard (runAvxSwap (.haddps (.avx (.xmm .mm0)) (.avx (.xmm .mm1))) twoNaN32State true).map (·.zmms.zmm0) ==
+  some (mkXmm32 0x7fc00042#32 0x7fc00005#32 0xffc00022#32 0x40a00000#32)
+#guard (runAvxSwap (.vhaddps (.avx (.xmm .mm2)) (.avx (.xmm .mm0)) (.avx (.xmm .mm1))) twoNaN32State false).map (·.zmms.zmm2) ==
+  some (mkXmm32 0x7fc00001#32 0x7fc00005#32 0x7fc00011#32 0x40a00000#32)
+#guard (runAvxSwap (.vhaddps (.avx (.xmm .mm2)) (.avx (.xmm .mm0)) (.avx (.xmm .mm1))) twoNaN32State true).map (·.zmms.zmm2) ==
+  some (mkXmm32 0x7fc00042#32 0x7fc00005#32 0xffc00022#32 0x40a00000#32)
+
+-- Double-precision pair with two distinct NaNs vs single-NaN pair (which agrees across `swap`).
+private def twoNaN64State : MachineData :=
+  { s with zmms := {
+      zmm0 := mkXmm64 0x7ff0000000000001#64 0x7ff8000000000042#64
+      zmm1 := mkXmm64 0x3ff0000000000000#64 0xfff0000000000009#64 } }
+
+#guard (runAvxSwap (.haddpd (.avx (.xmm .mm0)) (.avx (.xmm .mm1))) twoNaN64State false).map (·.zmms.zmm0) ==
+  some (mkXmm64 0x7ff8000000000001#64 0xfff8000000000009#64)
+#guard (runAvxSwap (.haddpd (.avx (.xmm .mm0)) (.avx (.xmm .mm1))) twoNaN64State true).map (·.zmms.zmm0) ==
+  some (mkXmm64 0x7ff8000000000042#64 0xfff8000000000009#64)
+#guard (runAvxSwap (.vhaddpd (.avx (.xmm .mm2)) (.avx (.xmm .mm0)) (.avx (.xmm .mm1))) twoNaN64State false).map (·.zmms.zmm2) ==
+  some (mkXmm64 0x7ff8000000000001#64 0xfff8000000000009#64)
+#guard (runAvxSwap (.vhaddpd (.avx (.xmm .mm2)) (.avx (.xmm .mm0)) (.avx (.xmm .mm1))) twoNaN64State true).map (·.zmms.zmm2) ==
+  some (mkXmm64 0x7ff8000000000042#64 0xfff8000000000009#64)
+
+-- Legacy SSE horizontal/asymmetric ops enforce 16-byte alignment, while VEX forms allow unaligned memory.
+private def unalignedMem : AddrExpr := ⟨none, none, .int64 0x1004⟩
+#guard match (letI : AddressSize := ⟨.W64⟩
+    AvxOperation.interp (w := .W128) (.addsubps (.avx (.xmm .mm0)) (.mem unalignedMem)) ⟨0, 1⟩ s (fun st => .done ⟨st, 1⟩)) with
+  | .gp_unaligned addr bytes => addr == 0x1004 && bytes == 16
+  | _ => false
+#guard match (letI : AddressSize := ⟨.W64⟩
+    AvxOperation.interp (w := .W128) (.haddpd (.avx (.xmm .mm0)) (.mem unalignedMem)) ⟨0, 1⟩ s (fun st => .done ⟨st, 1⟩)) with
+  | .gp_unaligned addr bytes => addr == 0x1004 && bytes == 16
+  | _ => false
+#guard (runAvxSwap (.vaddsubps (.avx (.xmm .mm0)) (.avx (.xmm .mm1)) (.mem unalignedMem)) s false).isSome
+#guard (runAvxSwap (.vhaddpd (.avx (.xmm .mm0)) (.avx (.xmm .mm1)) (.mem unalignedMem)) s false).isSome

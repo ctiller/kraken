@@ -963,8 +963,65 @@ vprord $7, %zmm7, %zmm8
 vpsrld $3, %xmm9, %xmm10
 vpternlogd $0xca, %zmm11, %zmm12, %zmm13
 vpternlogd $0x96, 64(%rsp), %zmm14, %zmm31
+⸩,
+    ⸨prog|
+addsubps %xmm1, %xmm0
+addsubps 16(%rsp), %xmm2
+addsubpd %xmm3, %xmm4
+addsubpd (%rax), %xmm5
+haddps %xmm6, %xmm7
+haddps 32(%rsp), %xmm8
+haddpd %xmm9, %xmm10
+haddpd (%rbx), %xmm11
+hsubps %xmm12, %xmm13
+hsubps 48(%rsp), %xmm14
+hsubpd %xmm15, %xmm0
+hsubpd (%rcx), %xmm1
+vaddsubps %xmm2, %xmm1, %xmm0
+vaddsubps 16(%rsp), %ymm3, %ymm4
+vaddsubpd %xmm5, %xmm6, %xmm7
+vaddsubpd (%rdx), %ymm8, %ymm9
+vhaddps %xmm10, %xmm11, %xmm12
+vhaddps 32(%rsp), %ymm13, %ymm14
+vhaddpd %xmm15, %xmm0, %xmm1
+vhaddpd (%rsi), %ymm2, %ymm3
+vhsubps %xmm4, %xmm5, %xmm6
+vhsubps 48(%rsp), %ymm7, %ymm8
+vhsubpd %xmm9, %xmm10, %xmm11
+vhsubpd (%rdi), %ymm12, %ymm13
 ⸩
   ].allM agreesWithCombinatorParser
+
+/--
+info: ⸨prog|
+  addsubps %xmm1, %xmm0
+  addsubpd 16(%rsp), %xmm2
+  haddps %xmm3, %xmm4
+  haddpd (%rax), %xmm5
+  hsubps %xmm6, %xmm7
+  hsubpd 32(%rsp), %xmm8
+  vaddsubps %xmm2, %xmm1, %xmm0
+  vaddsubpd 16(%rsp), %ymm3, %ymm4
+  vhaddps %xmm5, %xmm6, %xmm7
+  vhaddpd (%rbx), %ymm8, %ymm9
+  vhsubps %xmm10, %xmm11, %xmm12
+  vhsubpd 32(%rsp), %ymm13, %ymm14⸩ : List _root_.Directive
+-/
+#guard_msgs in
+#check ⸨prog|
+  addsubps %xmm1, %xmm0
+  addsubpd 16(%rsp), %xmm2
+  haddps %xmm3, %xmm4
+  haddpd (%rax), %xmm5
+  hsubps %xmm6, %xmm7
+  hsubpd 32(%rsp), %xmm8
+  vaddsubps %xmm2, %xmm1, %xmm0
+  vaddsubpd 16(%rsp), %ymm3, %ymm4
+  vhaddps %xmm5, %xmm6, %xmm7
+  vhaddpd (%rbx), %ymm8, %ymm9
+  vhsubps %xmm10, %xmm11, %xmm12
+  vhsubpd 32(%rsp), %ymm13, %ymm14
+⸩
 
 /-- error: vmovd takes no two xmm operands -/
 #guard_msgs in

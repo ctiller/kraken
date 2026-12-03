@@ -336,6 +336,35 @@ syntax &"sha256msg2" : x64_avx_op
 syntax &"vmovdqu32" : x64_avx_op
 /-- Move aligned packed 32-bit integer values (AVX-512). -/
 syntax &"vmovdqa32" : x64_avx_op
+/-- Packed single-precision asymmetric subtract/add (SSE3). -/
+syntax &"addsubps" : x64_avx_op
+/-- Packed double-precision asymmetric subtract/add (SSE3). -/
+syntax &"addsubpd" : x64_avx_op
+/-- Packed single-precision horizontal add (SSE3). -/
+syntax &"haddps" : x64_avx_op
+/-- Packed double-precision horizontal add (SSE3). -/
+syntax &"haddpd" : x64_avx_op
+/-- Packed single-precision horizontal subtract (SSE3). -/
+syntax &"hsubps" : x64_avx_op
+/-- Packed double-precision horizontal subtract (SSE3). -/
+syntax &"hsubpd" : x64_avx_op
+
+/-- AVX 3-operand vector instruction mnemonics (`src2, src1, dst`). -/
+declare_syntax_cat x64_avx3_op (behavior := both)
+/-- Add packed 32-bit integers (AVX2/AVX-512). -/
+syntax &"vpaddd" : x64_avx3_op
+/-- Packed single-precision asymmetric subtract/add (AVX). -/
+syntax &"vaddsubps" : x64_avx3_op
+/-- Packed double-precision asymmetric subtract/add (AVX). -/
+syntax &"vaddsubpd" : x64_avx3_op
+/-- Packed single-precision horizontal add (AVX). -/
+syntax &"vhaddps" : x64_avx3_op
+/-- Packed double-precision horizontal add (AVX). -/
+syntax &"vhaddpd" : x64_avx3_op
+/-- Packed single-precision horizontal subtract (AVX). -/
+syntax &"vhsubps" : x64_avx3_op
+/-- Packed double-precision horizontal subtract (AVX). -/
+syntax &"vhsubpd" : x64_avx3_op
 
 /-- SSE/AVX vector instruction mnemonics taking an 8-bit immediate (`$imm, src, dst`). -/
 declare_syntax_cat x64_avx_imm_op (behavior := both)
@@ -439,7 +468,7 @@ syntax withPosition(x64_lea_op ppSpace lineEq x64_mem ", " lineEq x64_reg) : x64
 syntax withPosition(x64_avx_op ppSpace lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
 syntax withPosition(&"sha256rnds2" ppSpace lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
 syntax withPosition(&"sha256rnds2" ppSpace lineEq x64_avx_reg ", "  x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
-syntax withPosition(&"vpaddd" ppSpace lineEq x64_avx_operand ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
+syntax withPosition(x64_avx3_op ppSpace lineEq x64_avx_operand ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
 syntax withPosition(x64_avx_imm_op ppSpace lineEq x64_imm ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
 syntax withPosition(&"vpternlogd" ppSpace lineEq x64_imm ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
 syntax (priority := low) withPosition(x64_vmov_gp_op ppSpace lineEq x64_avx_reg ", " lineEq x64_avx_reg) : x64_instr

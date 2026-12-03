@@ -577,6 +577,12 @@ def elabAvxOp (stx : TSyntax `x64_avx_op) : TermElabM Expr := withRef stx do
   | `(x64_avx_op| sha256msg2)  => pure (mkConst ``AvxOperation.sha256msg2)
   | `(x64_avx_op| vmovdqu32)   => pure (mkConst ``AvxOperation.vmovdqu32)
   | `(x64_avx_op| vmovdqa32)   => pure (mkConst ``AvxOperation.vmovdqa32)
+  | `(x64_avx_op| addsubps)    => pure (mkConst ``AvxOperation.addsubps)
+  | `(x64_avx_op| addsubpd)    => pure (mkConst ``AvxOperation.addsubpd)
+  | `(x64_avx_op| haddps)      => pure (mkConst ``AvxOperation.haddps)
+  | `(x64_avx_op| haddpd)      => pure (mkConst ``AvxOperation.haddpd)
+  | `(x64_avx_op| hsubps)      => pure (mkConst ``AvxOperation.hsubps)
+  | `(x64_avx_op| hsubpd)      => pure (mkConst ``AvxOperation.hsubpd)
   | _ =>
     let (stem, sfx) ← splitSuffixed stx
     match stem, sfx with
@@ -586,6 +592,18 @@ def elabAvxOp (stx : TSyntax `x64_avx_op) : TermElabM Expr := withRef stx do
     | "add",   "ps" => pure (mkConst ``AvxOperation.addps)
     | "sub",   "ps" => pure (mkConst ``AvxOperation.subps)
     | _, _          => throwError "invalid AVX mnemonic"
+
+/-- The `AvxOperation` constructor of an `x64_avx3_op`. -/
+def elabAvx3Op (stx : TSyntax `x64_avx3_op) : TermElabM Expr := withRef stx do
+  match stx with
+  | `(x64_avx3_op| vpaddd)    => pure (mkConst ``AvxOperation.vpaddd)
+  | `(x64_avx3_op| vaddsubps) => pure (mkConst ``AvxOperation.vaddsubps)
+  | `(x64_avx3_op| vaddsubpd) => pure (mkConst ``AvxOperation.vaddsubpd)
+  | `(x64_avx3_op| vhaddps)   => pure (mkConst ``AvxOperation.vhaddps)
+  | `(x64_avx3_op| vhaddpd)   => pure (mkConst ``AvxOperation.vhaddpd)
+  | `(x64_avx3_op| vhsubps)   => pure (mkConst ``AvxOperation.vhsubps)
+  | `(x64_avx3_op| vhsubpd)   => pure (mkConst ``AvxOperation.vhsubpd)
+  | _                         => throwError "invalid 3-operand AVX mnemonic"
 
 /-- The `AvxOperation` constructor of an `x64_avx_imm_op`. -/
 def elabAvxImmOp (stx : TSyntax `x64_avx_imm_op) : TermElabM Expr := withRef stx do
@@ -741,12 +759,13 @@ def elabInstr (stx : TSyntax `x64_instr) : TermElabM Expr := withRef stx do
       let src ← elabAvxRegOrMem src
       let dst ← elabAvxRegOrMem dst
       mkAppWidth (mkConst ``AvxOperation.sha256rnds2) #[dst, src]
-  | `(x64_instr| vpaddd $src2:x64_avx_operand, $src1:x64_avx_operand, $dst:x64_avx_operand) =>
+  | `(x64_instr| $op:x64_avx3_op $src2:x64_avx_operand, $src1:x64_avx_operand, $dst:x64_avx_operand) =>
     mkAvxInstr do
+      let mk ← elabAvx3Op op
       let src2 ← elabAvxRegOrMem src2
       let src1 ← elabAvxRegOrMem src1
       let dst ← elabAvxRegOrMem dst
-      mkAppWidth (mkConst ``AvxOperation.vpaddd) #[dst, src1, src2]
+      mkAppWidth mk #[dst, src1, src2]
   | `(x64_instr| $op:x64_avx_imm_op $imm:x64_imm, $src:x64_avx_operand, $dst:x64_avx_operand) =>
     mkAvxInstr do
       let mk ← elabAvxImmOp op
