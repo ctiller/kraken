@@ -103,6 +103,15 @@ def AvxRegOrMem.toStr {w} (rm : AvxRegOrMem w) (addr_w : Width := .W64) : String
     | .W128 => "XMMWORD PTR " ++ a.toStr addr_w
 instance {w} : ToString (AvxRegOrMem w) where toString rm := rm.toStr
 
+def AvxRegOrMem.toStrScalar {w} (rm : AvxRegOrMem w) (n : Width) (addr_w : Width := .W64) : String :=
+  match rm with
+  | .avx r => ToString.toString r
+  | .mem a => match n with
+    | .W64 => "QWORD PTR " ++ a.toStr addr_w
+    | .W32 => "DWORD PTR " ++ a.toStr addr_w
+    | .W16 => "WORD PTR " ++ a.toStr addr_w
+    | .W8  => "BYTE PTR " ++ a.toStr addr_w
+
 def Operand.toStr {w} (op : Operand w) (addr_w : Width := .W64) : String := match op with
   | .regOrMem rm => rm.toStr addr_w
   | .imm (.int64 i) => toString i
@@ -195,7 +204,12 @@ instance {w} : ToString (Operation w) where toString op := op.toStr
 /-- The mnemonic of a move between a vector register and 32 or 64 bits elsewhere. -/
 def vmovName (n : Width) : String := if n == .W32 then "vmovd" else "vmovq"
 
-def AvxOperation.toStr {w} (op : AvxOperation w) (addr_w : Width := .W64) : String := match op with
+def AvxOperation.toStr {w} (op : AvxOperation w) (addr_w : Width := .W64) : String :=
+  let scalar2 (mn : String) (n : Width) (dst : AvxReg w) (src : AvxRegOrMem w) :=
+    s!"{mn} {dst}, {src.toStrScalar n addr_w}"
+  let scalar3 (mn : String) (n : Width) (dst src1 : AvxReg w) (src2 : AvxRegOrMem w) :=
+    s!"{mn} {dst}, {src1}, {src2.toStrScalar n addr_w}"
+  match op with
   | .movups dst src => s!"movups {dst.toStr addr_w}, {src.toStr addr_w}"
   | .vmovups dst src => s!"vmovups {dst.toStr addr_w}, {src.toStr addr_w}"
   | .movaps dst src => s!"movaps {dst.toStr addr_w}, {src.toStr addr_w}"
@@ -213,6 +227,41 @@ def AvxOperation.toStr {w} (op : AvxOperation w) (addr_w : Width := .W64) : Stri
   | .vmovOut n dst src => s!"{vmovName n} {dst.toStr addr_w}, {src}"
   | .vmovq dst src => s!"vmovq {dst}, {src}"
   | .vzeroupper => "vzeroupper"
+  | .vzeroall => "vzeroall"
+  | .movss dst src => s!"movss {dst.toStrScalar .W32 addr_w}, {src.toStrScalar .W32 addr_w}"
+  | .movsd dst src => s!"movsd {dst.toStrScalar .W64 addr_w}, {src.toStrScalar .W64 addr_w}"
+  | .vmovss dst src => s!"vmovss {dst.toStrScalar .W32 addr_w}, {src.toStrScalar .W32 addr_w}"
+  | .vmovsd dst src => s!"vmovsd {dst.toStrScalar .W64 addr_w}, {src.toStrScalar .W64 addr_w}"
+  | .vmovss3 dst src1 src2 => s!"vmovss {dst}, {src1}, {src2}"
+  | .vmovsd3 dst src1 src2 => s!"vmovsd {dst}, {src1}, {src2}"
+  | .addss dst src => scalar2 "addss" .W32 dst src
+  | .addsd dst src => scalar2 "addsd" .W64 dst src
+  | .subss dst src => scalar2 "subss" .W32 dst src
+  | .subsd dst src => scalar2 "subsd" .W64 dst src
+  | .mulss dst src => scalar2 "mulss" .W32 dst src
+  | .mulsd dst src => scalar2 "mulsd" .W64 dst src
+  | .divss dst src => scalar2 "divss" .W32 dst src
+  | .divsd dst src => scalar2 "divsd" .W64 dst src
+  | .minss dst src => scalar2 "minss" .W32 dst src
+  | .minsd dst src => scalar2 "minsd" .W64 dst src
+  | .maxss dst src => scalar2 "maxss" .W32 dst src
+  | .maxsd dst src => scalar2 "maxsd" .W64 dst src
+  | .sqrtss dst src => scalar2 "sqrtss" .W32 dst src
+  | .sqrtsd dst src => scalar2 "sqrtsd" .W64 dst src
+  | .vaddss dst src1 src2 => scalar3 "vaddss" .W32 dst src1 src2
+  | .vaddsd dst src1 src2 => scalar3 "vaddsd" .W64 dst src1 src2
+  | .vsubss dst src1 src2 => scalar3 "vsubss" .W32 dst src1 src2
+  | .vsubsd dst src1 src2 => scalar3 "vsubsd" .W64 dst src1 src2
+  | .vmulss dst src1 src2 => scalar3 "vmulss" .W32 dst src1 src2
+  | .vmulsd dst src1 src2 => scalar3 "vmulsd" .W64 dst src1 src2
+  | .vdivss dst src1 src2 => scalar3 "vdivss" .W32 dst src1 src2
+  | .vdivsd dst src1 src2 => scalar3 "vdivsd" .W64 dst src1 src2
+  | .vminss dst src1 src2 => scalar3 "vminss" .W32 dst src1 src2
+  | .vminsd dst src1 src2 => scalar3 "vminsd" .W64 dst src1 src2
+  | .vmaxss dst src1 src2 => scalar3 "vmaxss" .W32 dst src1 src2
+  | .vmaxsd dst src1 src2 => scalar3 "vmaxsd" .W64 dst src1 src2
+  | .vsqrtss dst src1 src2 => scalar3 "vsqrtss" .W32 dst src1 src2
+  | .vsqrtsd dst src1 src2 => scalar3 "vsqrtsd" .W64 dst src1 src2
   | .sha256rnds2 dst src => s!"sha256rnds2 {dst.toStr addr_w}, {src.toStr addr_w}, xmm0"
   | .sha256msg1 dst src => s!"sha256msg1 {dst.toStr addr_w}, {src.toStr addr_w}"
   | .sha256msg2 dst src => s!"sha256msg2 {dst.toStr addr_w}, {src.toStr addr_w}"

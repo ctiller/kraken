@@ -604,6 +604,62 @@ def evalVmovGpWidth (stx : TSyntax `x64_vmov_gp_op) : TermElabM Width := withRef
   | `(x64_vmov_gp_op| vmovq) => pure .W64
   | _                        => throwError "invalid VEX scalar move mnemonic"
 
+/-- The `AvxOperation` constructor of an `x64_scalar_mov_op`. -/
+def elabScalarMovOp (stx : TSyntax `x64_scalar_mov_op) : TermElabM Expr := withRef stx do
+  match ← getAffixedSuffix stx with
+  | "ss" => pure (mkConst ``AvxOperation.movss)
+  | "sd" => pure (mkConst ``AvxOperation.movsd)
+  | sfx  => throwError "invalid scalar move suffix '{sfx}'"
+
+/-- The `AvxOperation` constructor of an `x64_vscalar_mov_op` (2-op mem or 3-op reg). -/
+def elabVScalarMovOp (threeOp : Bool) (stx : TSyntax `x64_vscalar_mov_op) : TermElabM Expr := withRef stx do
+  match threeOp, ← getAffixedSuffix stx with
+  | false, "ss" => pure (mkConst ``AvxOperation.vmovss)
+  | false, "sd" => pure (mkConst ``AvxOperation.vmovsd)
+  | true,  "ss" => pure (mkConst ``AvxOperation.vmovss3)
+  | true,  "sd" => pure (mkConst ``AvxOperation.vmovsd3)
+  | _,     sfx  => throwError "invalid VEX scalar move suffix '{sfx}'"
+
+/-- The `AvxOperation` constructor of an `x64_scalar_fp_op`. -/
+def elabScalarFpOp (stx : TSyntax `x64_scalar_fp_op) : TermElabM Expr := withRef stx do
+  let (stem, sfx) ← splitSuffixed stx
+  match stem, sfx with
+  | "add",  "ss" => pure (mkConst ``AvxOperation.addss)
+  | "add",  "sd" => pure (mkConst ``AvxOperation.addsd)
+  | "sub",  "ss" => pure (mkConst ``AvxOperation.subss)
+  | "sub",  "sd" => pure (mkConst ``AvxOperation.subsd)
+  | "mul",  "ss" => pure (mkConst ``AvxOperation.mulss)
+  | "mul",  "sd" => pure (mkConst ``AvxOperation.mulsd)
+  | "div",  "ss" => pure (mkConst ``AvxOperation.divss)
+  | "div",  "sd" => pure (mkConst ``AvxOperation.divsd)
+  | "min",  "ss" => pure (mkConst ``AvxOperation.minss)
+  | "min",  "sd" => pure (mkConst ``AvxOperation.minsd)
+  | "max",  "ss" => pure (mkConst ``AvxOperation.maxss)
+  | "max",  "sd" => pure (mkConst ``AvxOperation.maxsd)
+  | "sqrt", "ss" => pure (mkConst ``AvxOperation.sqrtss)
+  | "sqrt", "sd" => pure (mkConst ``AvxOperation.sqrtsd)
+  | _,      _    => throwError "invalid scalar floating-point mnemonic"
+
+/-- The `AvxOperation` constructor of an `x64_vscalar_fp_op`. -/
+def elabVScalarFpOp (stx : TSyntax `x64_vscalar_fp_op) : TermElabM Expr := withRef stx do
+  let (stem, sfx) ← splitSuffixed stx
+  match stem, sfx with
+  | "vadd",  "ss" => pure (mkConst ``AvxOperation.vaddss)
+  | "vadd",  "sd" => pure (mkConst ``AvxOperation.vaddsd)
+  | "vsub",  "ss" => pure (mkConst ``AvxOperation.vsubss)
+  | "vsub",  "sd" => pure (mkConst ``AvxOperation.vsubsd)
+  | "vmul",  "ss" => pure (mkConst ``AvxOperation.vmulss)
+  | "vmul",  "sd" => pure (mkConst ``AvxOperation.vmulsd)
+  | "vdiv",  "ss" => pure (mkConst ``AvxOperation.vdivss)
+  | "vdiv",  "sd" => pure (mkConst ``AvxOperation.vdivsd)
+  | "vmin",  "ss" => pure (mkConst ``AvxOperation.vminss)
+  | "vmin",  "sd" => pure (mkConst ``AvxOperation.vminsd)
+  | "vmax",  "ss" => pure (mkConst ``AvxOperation.vmaxss)
+  | "vmax",  "sd" => pure (mkConst ``AvxOperation.vmaxsd)
+  | "vsqrt", "ss" => pure (mkConst ``AvxOperation.vsqrtss)
+  | "vsqrt", "sd" => pure (mkConst ``AvxOperation.vsqrtsd)
+  | _,       _    => throwError "invalid VEX scalar floating-point mnemonic"
+
 /-- The `Operation` constructor for the stem of an `x64_shift_op`. -/
 def elabShiftOp : String → TermElabM Expr
   | "shl" | "sal" => pure (mkConst ``Operation.shl)
@@ -782,6 +838,42 @@ def elabInstr (stx : TSyntax `x64_instr) : TermElabM Expr := withRef stx do
       mkAppWidth (mkConst ``AvxOperation.vmovIn) #[toExpr n, dst, src]
   | `(x64_instr| vzeroupper) =>
     pure (toExpr (Instr.avx .W64 .W128 .vzeroupper))
+  | `(x64_instr| vzeroall) =>
+    pure (toExpr (Instr.avx .W64 .W128 .vzeroall))
+  | `(x64_instr| $op:x64_scalar_mov_op $src:x64_avx_operand, $dst:x64_avx_operand) =>
+    mkAvxInstr (width? := some .W128) do
+      let mk ← elabScalarMovOp op
+      let src ← elabAvxRegOrMem src
+      let dst ← elabAvxRegOrMem dst
+      mkAppWidth mk #[dst, src]
+  | `(x64_instr| $op:x64_vscalar_mov_op $src:x64_avx_operand, $dst:x64_avx_operand) =>
+    if src matches `(x64_avx_operand| $_:x64_avx_reg) && dst matches `(x64_avx_operand| $_:x64_avx_reg) then
+      throwErrorAt op "2-operand vmovss/vmovsd requires a memory operand"
+    mkAvxInstr (width? := some .W128) do
+      let mk ← elabVScalarMovOp false op
+      let src ← elabAvxRegOrMem src
+      let dst ← elabAvxRegOrMem dst
+      mkAppWidth mk #[dst, src]
+  | `(x64_instr| $op:x64_vscalar_mov_op $src2:x64_avx_reg, $src1:x64_avx_reg, $dst:x64_avx_reg) =>
+    mkAvxInstr (width? := some .W128) do
+      let mk ← elabVScalarMovOp true op
+      let src2 ← elabAvxReg src2
+      let src1 ← elabAvxReg src1
+      let dst ← elabAvxReg dst
+      mkAppWidth mk #[dst, src1, src2]
+  | `(x64_instr| $op:x64_scalar_fp_op $src:x64_avx_operand, $dst:x64_avx_reg) =>
+    mkAvxInstr (width? := some .W128) do
+      let mk ← elabScalarFpOp op
+      let src ← elabAvxRegOrMem src
+      let dst ← elabAvxReg dst
+      mkAppWidth mk #[dst, src]
+  | `(x64_instr| $op:x64_vscalar_fp_op $src2:x64_avx_operand, $src1:x64_avx_reg, $dst:x64_avx_reg) =>
+    mkAvxInstr (width? := some .W128) do
+      let mk ← elabVScalarFpOp op
+      let src2 ← elabAvxRegOrMem src2
+      let src1 ← elabAvxReg src1
+      let dst ← elabAvxReg dst
+      mkAppWidth mk #[dst, src1, src2]
   | `(x64_instr| $op:x64_shift_op $dst:x64_operand) =>
     let (stem, width?) ← splitWidthSuffixed op
     mkRegularInstr (width? := width?) do

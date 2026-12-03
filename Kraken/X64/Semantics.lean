@@ -173,10 +173,17 @@ def RegZmms.set (s : RegZmms) {w} (r : AvxReg w) (v : w.type) : RegZmms := match
   | .ymm r => s.set512 r (v.zeroExtend _)
   | .xmm r => s.set512 r (v.zeroExtend _)
 
+def RegMm.low16 : List RegMm :=
+  [.mm0, .mm1, .mm2, .mm3, .mm4, .mm5, .mm6, .mm7,
+   .mm8, .mm9, .mm10, .mm11, .mm12, .mm13, .mm14, .mm15]
+
 /-- The registers with every bit from 128 up cleared in registers 0 to 15. -/
 def RegZmms.zeroUpper (s : RegZmms) : RegZmms :=
-  [RegMm.mm0, .mm1, .mm2, .mm3, .mm4, .mm5, .mm6, .mm7, .mm8, .mm9, .mm10, .mm11, .mm12, .mm13,
-    .mm14, .mm15].foldl (fun s r => s.set512 r (((s.get512 r).take 128).zeroExtend 512)) s
+  RegMm.low16.foldl (fun s r => s.set512 r (((s.get512 r).take 128).zeroExtend 512)) s
+
+/-- The registers with every bit cleared in registers 0 to 15, leaving 16 to 31 unchanged. -/
+def RegZmms.zeroAll (s : RegZmms) : RegZmms :=
+  RegMm.low16.foldl (fun s r => s.set512 r zmmZero) s
 
 def RegZmms.setLegacy (s : RegZmms) {w} (r : AvxReg w) (v : w.type) : RegZmms := match r with
   | .zmm r => s.set512 r v  -- impossible
@@ -320,6 +327,12 @@ def BitVec.toFloat32 (v : BitVec 32) : Float32 :=
 def Float32.toBitVec (f : Float32) : BitVec 32 :=
   UInt32.toBitVec (Float32.toBits f)
 
+def BitVec.toFloat (v : BitVec 64) : Float :=
+  Float.ofBits (UInt64.ofBitVec v)
+
+def Float.toBitVec (f : Float) : BitVec 64 :=
+  UInt64.toBitVec (Float.toBits f)
+
 /-- An SSE single-precision operation on one lane: a NaN operand propagates (quieted, the first
 operand winning), and an invalid operation gives the default NaN ("QNaN floating-point
 indefinite"). In binary32, `0x400000` is bit 22, the most significant fraction bit, which makes a
@@ -330,6 +343,28 @@ def sseBinOp (op : Float32 → Float32 → Float32) (a b : BitVec 32) : BitVec 3
   if a.toFloat32.isNaN then a ||| 0x400000#32
   else if b.toFloat32.isNaN then b ||| 0x400000#32
   else let r := op a.toFloat32 b.toFloat32; if r.isNaN then 0xffc00000#32 else r.toBitVec
+
+/-- Double-precision counterpart of `sseBinOp` (quiet bit 51, default NaN `0xfff8000000000000`). -/
+def sseBinOp64 (op : Float → Float → Float) (a b : BitVec 64) : BitVec 64 :=
+  if a.toFloat.isNaN then a ||| 0x0008000000000000#64
+  else if b.toFloat.isNaN then b ||| 0x0008000000000000#64
+  else let r := op a.toFloat b.toFloat; if r.isNaN then 0xfff8000000000000#64 else r.toBitVec
+
+def sseUnOp (op : Float32 → Float32) (a : BitVec 32) : BitVec 32 :=
+  if a.toFloat32.isNaN then a ||| 0x400000#32
+  else let r := op a.toFloat32; if r.isNaN then 0xffc00000#32 else r.toBitVec
+
+def sseUnOp64 (op : Float → Float) (a : BitVec 64) : BitVec 64 :=
+  if a.toFloat.isNaN then a ||| 0x0008000000000000#64
+  else let r := op a.toFloat; if r.isNaN then 0xfff8000000000000#64 else r.toBitVec
+
+/-- SSE `min`: `a` if `a < b`, else `b` (returns `b` unchanged on NaN or ±0). -/
+def sseMin32 (a b : BitVec 32) : BitVec 32 := if a.toFloat32 < b.toFloat32 then a else b
+def sseMin64 (a b : BitVec 64) : BitVec 64 := if a.toFloat < b.toFloat then a else b
+
+/-- SSE `max`: `a` if `a > b`, else `b` (returns `b` unchanged on NaN or ±0). -/
+def sseMax32 (a b : BitVec 32) : BitVec 32 := if b.toFloat32 < a.toFloat32 then a else b
+def sseMax64 (a b : BitVec 64) : BitVec 64 := if b.toFloat < a.toFloat then a else b
 
 structure StatusFlags where
   cf : Bool
@@ -521,6 +556,14 @@ def AvxRegOrMem.interp {w} [AddressSize]
 match o with
   | .avx r => ret (s.zmms.get r) s
   | .mem a => a.interp s.regs p (fun addr => s.loadAvx (addr.zeroExtend _) w ret checkAlign)
+
+/-- Read the low `n` bits of an AVX register or an unaligned `n`-byte memory operand. -/
+def AvxRegOrMem.interpScalar {w} [AddressSize]
+  (o : AvxRegOrMem w) (n : Width) (s : MachineData) (p : Std.Rco Int64)
+  (ret : n.type → MachineData → Effects) : Effects :=
+match o with
+  | .avx r => ret ((s.zmms.get r).take n.bits) s
+  | .mem a => a.interp s.regs p (fun addr => s.load (addr.zeroExtend _) n ret)
 
 @[kstep]
 def MachineData.setReg (s : MachineData) {w} (r : Reg w) (v : w.type) : MachineData :=
@@ -997,6 +1040,45 @@ match i with
   | .vmovOut n dst src => s.set dst ((s.zmms.get src).take n.bits) p next
   | .vmovq dst src => next (s.setAvxReg dst (((s.zmms.get src).take 64).zeroExtend _))
   | .vzeroupper => next { s with zmms := s.zmms.zeroUpper }
+  | .vzeroall => next { s with zmms := s.zmms.zeroAll }
+  -- Scalar floating-point moves (unaligned 4-byte `ss` / 8-byte `sd` memory).
+  -- Legacy reg-reg preserves bits above the element; legacy mem→reg zeroes [127:32/64] and preserves [511:128];
+  -- VEX mem→reg zeroes [511:32/64]; VEX 3-op reg-reg-reg takes [127:32/64] from src1 and zeroes [511:128].
+  | .movss dst src => movScalar true .W32 dst src
+  | .movsd dst src => movScalar true .W64 dst src
+  | .vmovss dst src => movScalar false .W32 dst src
+  | .vmovsd dst src => movScalar false .W64 dst src
+  | .vmovss3 dst src1 src2 => vmovScalar3 .W32 dst src1 src2
+  | .vmovsd3 dst src1 src2 => vmovScalar3 .W64 dst src1 src2
+  -- Scalar floating-point arithmetic (legacy preserves upper bits; VEX takes [127:32/64] from src1, zeroes [511:128]).
+  | .addss dst src => sseScalarBin .W32 (sseBinOp (· + ·)) dst src
+  | .addsd dst src => sseScalarBin .W64 (sseBinOp64 (· + ·)) dst src
+  | .subss dst src => sseScalarBin .W32 (sseBinOp (· - ·)) dst src
+  | .subsd dst src => sseScalarBin .W64 (sseBinOp64 (· - ·)) dst src
+  | .mulss dst src => sseScalarBin .W32 (sseBinOp (· * ·)) dst src
+  | .mulsd dst src => sseScalarBin .W64 (sseBinOp64 (· * ·)) dst src
+  | .divss dst src => sseScalarBin .W32 (sseBinOp (· / ·)) dst src
+  | .divsd dst src => sseScalarBin .W64 (sseBinOp64 (· / ·)) dst src
+  | .minss dst src => sseScalarBin .W32 sseMin32 dst src
+  | .minsd dst src => sseScalarBin .W64 sseMin64 dst src
+  | .maxss dst src => sseScalarBin .W32 sseMax32 dst src
+  | .maxsd dst src => sseScalarBin .W64 sseMax64 dst src
+  | .sqrtss dst src => sseScalarUn .W32 (sseUnOp Float32.sqrt) dst src
+  | .sqrtsd dst src => sseScalarUn .W64 (sseUnOp64 Float.sqrt) dst src
+  | .vaddss dst src1 src2 => vexScalarBin .W32 (sseBinOp (· + ·)) dst src1 src2
+  | .vaddsd dst src1 src2 => vexScalarBin .W64 (sseBinOp64 (· + ·)) dst src1 src2
+  | .vsubss dst src1 src2 => vexScalarBin .W32 (sseBinOp (· - ·)) dst src1 src2
+  | .vsubsd dst src1 src2 => vexScalarBin .W64 (sseBinOp64 (· - ·)) dst src1 src2
+  | .vmulss dst src1 src2 => vexScalarBin .W32 (sseBinOp (· * ·)) dst src1 src2
+  | .vmulsd dst src1 src2 => vexScalarBin .W64 (sseBinOp64 (· * ·)) dst src1 src2
+  | .vdivss dst src1 src2 => vexScalarBin .W32 (sseBinOp (· / ·)) dst src1 src2
+  | .vdivsd dst src1 src2 => vexScalarBin .W64 (sseBinOp64 (· / ·)) dst src1 src2
+  | .vminss dst src1 src2 => vexScalarBin .W32 sseMin32 dst src1 src2
+  | .vminsd dst src1 src2 => vexScalarBin .W64 sseMin64 dst src1 src2
+  | .vmaxss dst src1 src2 => vexScalarBin .W32 sseMax32 dst src1 src2
+  | .vmaxsd dst src1 src2 => vexScalarBin .W64 sseMax64 dst src1 src2
+  | .vsqrtss dst src1 src2 => vexScalarUn .W32 (sseUnOp Float32.sqrt) dst src1 src2
+  | .vsqrtsd dst src1 src2 => vexScalarUn .W64 (sseUnOp64 Float.sqrt) dst src1 src2
   -- The SHA instructions read and write the low 128 bits only.
   | .sha256rnds2 dst src =>
     src.interp s p (checkAlign := true) (fun abef s =>
@@ -1037,6 +1119,38 @@ match i with
     dst.interp s p (fun a s =>
     imm.interp p (fun imm =>
       s.setAvx dst (BitVec.ternaryLogic a b c (imm.toBitVec.take 8)) p next))))
+where
+  movScalar (legacy : Bool) (n : Width) (dst : AvxDst w) (src : AvxRegOrMem w) : Effects :=
+    match legacy, dst, src with
+    | true, .avx d, .avx x =>
+      next (s.setAvxLegacyReg d ((s.zmms.get d).replaceLow ((s.zmms.get x).take n.bits)))
+    | _, .avx d, .mem a =>
+      a.interp s.regs p (fun addr =>
+        s.load (addr.zeroExtend _) n (fun v s =>
+          next (if legacy then s.setAvxLegacyReg d (v.zeroExtend _) else s.setAvxReg d (v.zeroExtend _))))
+    | _, .mem a, .avx x =>
+      a.interp s.regs p (fun addr =>
+        s.store (addr.zeroExtend _) (w := n) ((s.zmms.get x).take n.bits) next)
+    | _, _, _ =>
+      unimplemented "invalid operands for scalar float move"
+  vmovScalar3 (n : Width) (dst src1 src2 : AvxReg w) : Effects :=
+    next (s.setAvxReg dst ((s.zmms.get src1).replaceLow ((s.zmms.get src2).take n.bits)))
+  sseScalarBin (n : Width) (f : n.type → n.type → n.type) (dst : AvxReg w) (src : AvxRegOrMem w) : Effects :=
+    src.interpScalar n s p (fun b s =>
+      let dval := s.zmms.get dst
+      next (s.setAvxLegacyReg dst (dval.replaceLow (f (dval.take n.bits) b))))
+  sseScalarUn (n : Width) (f : n.type → n.type) (dst : AvxReg w) (src : AvxRegOrMem w) : Effects :=
+    src.interpScalar n s p (fun b s =>
+      let dval := s.zmms.get dst
+      next (s.setAvxLegacyReg dst (dval.replaceLow (f b))))
+  vexScalarBin (n : Width) (f : n.type → n.type → n.type) (dst src1 : AvxReg w) (src2 : AvxRegOrMem w) : Effects :=
+    src2.interpScalar n s p (fun b s =>
+      let a := s.zmms.get src1
+      next (s.setAvxReg dst (a.replaceLow (f (a.take n.bits) b))))
+  vexScalarUn (n : Width) (f : n.type → n.type) (dst src1 : AvxReg w) (src2 : AvxRegOrMem w) : Effects :=
+    src2.interpScalar n s p (fun b s =>
+      let a := s.zmms.get src1
+      next (s.setAvxReg dst (a.replaceLow (f b))))
 
 @[kstep]
 def Instr.interp

@@ -1007,6 +1007,166 @@ info: ⸨prog|
   vpternlogd $0xca, %zmm11, %zmm12, %zmm13
 ⸩
 
+section scalar_fp
+
+run_meta do
+  assert! ← [
+    ⸨prog|
+vzeroall
+movss %xmm1, %xmm0
+movss 4(%rsp), %xmm2
+movss %xmm2, 8(%rsp)
+movsd %xmm3, %xmm4
+movsd 8(%rsp), %xmm5
+movsd %xmm5, 16(%rsp)
+vmovss 4(%rsp), %xmm6
+vmovss %xmm6, 12(%rsp)
+vmovss %xmm2, %xmm1, %xmm0
+vmovsd 8(%rsp), %xmm7
+vmovsd %xmm7, 24(%rsp)
+vmovsd %xmm4, %xmm3, %xmm2
+⸩,
+    ⸨prog|
+addss %xmm1, %xmm0
+addsd 8(%rax), %xmm1
+subss 4(%rsp), %xmm2
+subsd %xmm2, %xmm3
+mulss %xmm4, %xmm5
+mulsd 8(%rsp), %xmm6
+divss 4(%rax), %xmm7
+divsd %xmm7, %xmm8
+minss %xmm8, %xmm9
+minsd 8(%rax), %xmm10
+maxss 4(%rsp), %xmm11
+maxsd %xmm11, %xmm12
+sqrtss %xmm12, %xmm13
+sqrtsd 8(%rsp), %xmm14
+⸩,
+    ⸨prog|
+vaddss %xmm1, %xmm2, %xmm0
+vaddsd 8(%rax), %xmm2, %xmm1
+vsubss 4(%rsp), %xmm3, %xmm2
+vsubsd %xmm2, %xmm4, %xmm3
+vmulss %xmm4, %xmm5, %xmm6
+vmulsd 8(%rsp), %xmm6, %xmm7
+vdivss 4(%rax), %xmm7, %xmm8
+vdivsd %xmm7, %xmm8, %xmm9
+vminss %xmm8, %xmm9, %xmm10
+vminsd 8(%rax), %xmm10, %xmm11
+vmaxss 4(%rsp), %xmm11, %xmm12
+vmaxsd %xmm11, %xmm12, %xmm13
+vsqrtss %xmm12, %xmm13, %xmm14
+vsqrtsd 8(%rsp), %xmm14, %xmm15
+⸩
+  ].allM agreesWithCombinatorParser
+
+/-- error: 2-operand vmovss/vmovsd requires a memory operand -/
+#guard_msgs in
+#check ⸨prog| vmovss %xmm1, %xmm0 ⸩
+
+/-- error: 2-operand vmovss/vmovsd requires a memory operand -/
+#guard_msgs in
+#check ⸨prog| vmovsd %xmm1, %xmm0 ⸩
+
+/-- error: type error: w128 != w256 -/
+#guard_msgs in
+#check ⸨prog| addss %ymm1, %ymm0 ⸩
+
+/-- error: type error: w128 != w256 -/
+#guard_msgs in
+#check ⸨prog| vmovss %ymm2, %ymm1, %ymm0 ⸩
+
+/--
+info: ⸨prog|
+  vzeroall
+  movss %xmm1, %xmm0
+  movss 4(%rsp), %xmm2
+  movss %xmm2, 8(%rsp)
+  movsd %xmm3, %xmm4
+  movsd 8(%rsp), %xmm5
+  movsd %xmm5, 16(%rsp)
+  vmovss 4(%rsp), %xmm6
+  vmovss %xmm6, 12(%rsp)
+  vmovss %xmm2, %xmm1, %xmm0
+  vmovsd 8(%rsp), %xmm7
+  vmovsd %xmm7, 24(%rsp)
+  vmovsd %xmm4, %xmm3, %xmm2
+  addss %xmm1, %xmm0
+  addsd 8(%rax), %xmm1
+  subss 4(%rsp), %xmm2
+  subsd %xmm2, %xmm3
+  mulss %xmm4, %xmm5
+  mulsd 8(%rsp), %xmm6
+  divss 4(%rax), %xmm7
+  divsd %xmm7, %xmm8
+  minss %xmm8, %xmm9
+  minsd 8(%rax), %xmm10
+  maxss 4(%rsp), %xmm11
+  maxsd %xmm11, %xmm12
+  sqrtss %xmm12, %xmm13
+  sqrtsd 8(%rsp), %xmm14
+  vaddss %xmm1, %xmm2, %xmm0
+  vaddsd 8(%rax), %xmm2, %xmm1
+  vsubss 4(%rsp), %xmm3, %xmm2
+  vsubsd %xmm2, %xmm4, %xmm3
+  vmulss %xmm4, %xmm5, %xmm6
+  vmulsd 8(%rsp), %xmm6, %xmm7
+  vdivss 4(%rax), %xmm7, %xmm8
+  vdivsd %xmm7, %xmm8, %xmm9
+  vminss %xmm8, %xmm9, %xmm10
+  vminsd 8(%rax), %xmm10, %xmm11
+  vmaxss 4(%rsp), %xmm11, %xmm12
+  vmaxsd %xmm11, %xmm12, %xmm13
+  vsqrtss %xmm12, %xmm13, %xmm14
+  vsqrtsd 8(%rsp), %xmm14, %xmm15⸩ : List _root_.Directive
+-/
+#guard_msgs in
+#check ⸨prog|
+  vzeroall
+  movss %xmm1, %xmm0
+  movss 4(%rsp), %xmm2
+  movss %xmm2, 8(%rsp)
+  movsd %xmm3, %xmm4
+  movsd 8(%rsp), %xmm5
+  movsd %xmm5, 16(%rsp)
+  vmovss 4(%rsp), %xmm6
+  vmovss %xmm6, 12(%rsp)
+  vmovss %xmm2, %xmm1, %xmm0
+  vmovsd 8(%rsp), %xmm7
+  vmovsd %xmm7, 24(%rsp)
+  vmovsd %xmm4, %xmm3, %xmm2
+  addss %xmm1, %xmm0
+  addsd 8(%rax), %xmm1
+  subss 4(%rsp), %xmm2
+  subsd %xmm2, %xmm3
+  mulss %xmm4, %xmm5
+  mulsd 8(%rsp), %xmm6
+  divss 4(%rax), %xmm7
+  divsd %xmm7, %xmm8
+  minss %xmm8, %xmm9
+  minsd 8(%rax), %xmm10
+  maxss 4(%rsp), %xmm11
+  maxsd %xmm11, %xmm12
+  sqrtss %xmm12, %xmm13
+  sqrtsd 8(%rsp), %xmm14
+  vaddss %xmm1, %xmm2, %xmm0
+  vaddsd 8(%rax), %xmm2, %xmm1
+  vsubss 4(%rsp), %xmm3, %xmm2
+  vsubsd %xmm2, %xmm4, %xmm3
+  vmulss %xmm4, %xmm5, %xmm6
+  vmulsd 8(%rsp), %xmm6, %xmm7
+  vdivss 4(%rax), %xmm7, %xmm8
+  vdivsd %xmm7, %xmm8, %xmm9
+  vminss %xmm8, %xmm9, %xmm10
+  vminsd 8(%rax), %xmm10, %xmm11
+  vmaxss 4(%rsp), %xmm11, %xmm12
+  vmaxsd %xmm11, %xmm12, %xmm13
+  vsqrtss %xmm12, %xmm13, %xmm14
+  vsqrtsd 8(%rsp), %xmm14, %xmm15
+⸩
+
+end scalar_fp
+
 variable (rest : List _root_.Directive) in
 /--
 info: ⸨prog|

@@ -79,3 +79,60 @@ private def busy : MachineData :=
     Operation.interp (w := .W64) (.jcc .z "missing_target") ⟨0, 2⟩ { s with status := { s.status with zf := true } } (fun st => .done ⟨st, 2⟩) (fun a st => .done ⟨st, a⟩)) with
   | .resolve_label l _ => l == "missing_target"
   | _ => false
+
+/-! Scalar FP memory access spans (unaligned 4-byte `ss` and 8-byte `sd`) and `vzeroall`. -/
+
+private def runAvx (op : AvxOperation .W128) (st : MachineData) : Effects :=
+  let : AddressSize := ⟨.W64⟩
+  op.interp ⟨0, 4⟩ st (fun st => .done ⟨st, 4⟩)
+
+private def unalignedAddr : AddrExpr := ⟨some (.reg .rax), none, .int64 1⟩
+private def sUnaligned : MachineData := { s with regs := { rax := 0x1000 } }
+
+#guard accessChecks (runAvx (.movss (.avx (.xmm .mm0)) (.mem unalignedAddr)) sUnaligned) ==
+  some ([(0x1001, 0x1005)], [])
+#guard accessChecks (runAvx (.movss (.mem unalignedAddr) (.avx (.xmm .mm0))) sUnaligned) ==
+  some ([], [(0x1001, 0x1005)])
+#guard accessChecks (runAvx (.movsd (.avx (.xmm .mm0)) (.mem unalignedAddr)) sUnaligned) ==
+  some ([(0x1001, 0x1009)], [])
+#guard accessChecks (runAvx (.movsd (.mem unalignedAddr) (.avx (.xmm .mm0))) sUnaligned) ==
+  some ([], [(0x1001, 0x1009)])
+#guard accessChecks (runAvx (.vmovss (.avx (.xmm .mm0)) (.mem unalignedAddr)) sUnaligned) ==
+  some ([(0x1001, 0x1005)], [])
+#guard accessChecks (runAvx (.vmovss (.mem unalignedAddr) (.avx (.xmm .mm0))) sUnaligned) ==
+  some ([], [(0x1001, 0x1005)])
+#guard accessChecks (runAvx (.vmovsd (.avx (.xmm .mm0)) (.mem unalignedAddr)) sUnaligned) ==
+  some ([(0x1001, 0x1009)], [])
+#guard accessChecks (runAvx (.vmovsd (.mem unalignedAddr) (.avx (.xmm .mm0))) sUnaligned) ==
+  some ([], [(0x1001, 0x1009)])
+#guard accessChecks (runAvx (.addss (.xmm .mm0) (.mem unalignedAddr)) sUnaligned) ==
+  some ([(0x1001, 0x1005)], [])
+#guard accessChecks (runAvx (.addsd (.xmm .mm0) (.mem unalignedAddr)) sUnaligned) ==
+  some ([(0x1001, 0x1009)], [])
+#guard accessChecks (runAvx (.sqrtss (.xmm .mm0) (.mem unalignedAddr)) sUnaligned) ==
+  some ([(0x1001, 0x1005)], [])
+#guard accessChecks (runAvx (.sqrtsd (.xmm .mm0) (.mem unalignedAddr)) sUnaligned) ==
+  some ([(0x1001, 0x1009)], [])
+#guard accessChecks (runAvx (.vaddss (.xmm .mm0) (.xmm .mm1) (.mem unalignedAddr)) sUnaligned) ==
+  some ([(0x1001, 0x1005)], [])
+#guard accessChecks (runAvx (.vaddsd (.xmm .mm0) (.xmm .mm1) (.mem unalignedAddr)) sUnaligned) ==
+  some ([(0x1001, 0x1009)], [])
+#guard accessChecks (runAvx (.vsqrtss (.xmm .mm0) (.xmm .mm1) (.mem unalignedAddr)) sUnaligned) ==
+  some ([(0x1001, 0x1005)], [])
+#guard accessChecks (runAvx (.vsqrtsd (.xmm .mm0) (.xmm .mm1) (.mem unalignedAddr)) sUnaligned) ==
+  some ([(0x1001, 0x1009)], [])
+
+-- `vzeroall` zeroes `zmm0..zmm15` completely and leaves `zmm16..zmm31` untouched.
+private def allOnesZmms : RegZmms :=
+  let v := (-1 : BitVec 512)
+  { zmm0 := v, zmm1 := v, zmm2 := v, zmm3 := v, zmm4 := v, zmm5 := v, zmm6 := v, zmm7 := v,
+    zmm8 := v, zmm9 := v, zmm10 := v, zmm11 := v, zmm12 := v, zmm13 := v, zmm14 := v, zmm15 := v,
+    zmm16 := v, zmm17 := v, zmm18 := v, zmm19 := v, zmm20 := v, zmm21 := v, zmm22 := v, zmm23 := v,
+    zmm24 := v, zmm25 := v, zmm26 := v, zmm27 := v, zmm28 := v, zmm29 := v, zmm30 := v, zmm31 := v }
+
+#guard match runAvx .vzeroall { s with zmms := allOnesZmms } with
+  | .done st =>
+    RegMm.low16.all (fun r => st.data.zmms.get512 r == 0#512) &&
+    [RegMm.mm16, .mm17, .mm18, .mm19, .mm20, .mm21, .mm22, .mm23,
+     .mm24, .mm25, .mm26, .mm27, .mm28, .mm29, .mm30, .mm31].all (fun r => st.data.zmms.get512 r == -1#512)
+  | _ => false

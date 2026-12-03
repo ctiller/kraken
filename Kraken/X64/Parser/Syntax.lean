@@ -229,6 +229,10 @@ declare_affixes ext_s extends ext_z
 declare_affixes avx_ps
   | /-- Packed single-precision floating-point (32-bit lanes). -/         "ps"
 
+declare_affixes avx_scalar_fp
+  | /-- Scalar single-precision floating-point (32-bit). -/               "ss"
+  | /-- Scalar double-precision floating-point (64-bit). -/               "sd"
+
 /-- Binary ALU/move mnemonics taking `(src : Operand, dst : RegOrMem)`. -/
 declare_syntax_cat x64_bin_op (behavior := both)
 /-- Integer addition (`dst ← dst + src`). -/
@@ -357,6 +361,50 @@ syntax &"vmovd" : x64_vmov_gp_op
 /-- Move quadword between XMM and 64-bit GPR/memory or XMM (zeroing upper bits). -/
 syntax &"vmovq" : x64_vmov_gp_op
 
+/-- Legacy scalar floating-point move mnemonics (`movss`, `movsd`). -/
+declare_syntax_cat x64_scalar_mov_op (behavior := both)
+/-- Move scalar floating-point value. -/
+syntax_affixed (suffixes := avx_scalar_fp) "mov" : x64_scalar_mov_op
+
+/-- VEX scalar floating-point move mnemonics (`vmovss`, `vmovsd`). -/
+declare_syntax_cat x64_vscalar_mov_op (behavior := both)
+/-- VEX move scalar floating-point value. -/
+syntax_affixed (suffixes := avx_scalar_fp) "vmov" : x64_vscalar_mov_op
+
+/-- Legacy scalar floating-point arithmetic mnemonics (`src, dst`). -/
+declare_syntax_cat x64_scalar_fp_op (behavior := both)
+/-- Add scalar floating-point values. -/
+syntax_affixed (suffixes := avx_scalar_fp) "add" : x64_scalar_fp_op
+/-- Subtract scalar floating-point values. -/
+syntax_affixed (suffixes := avx_scalar_fp) "sub" : x64_scalar_fp_op
+/-- Multiply scalar floating-point values. -/
+syntax_affixed (suffixes := avx_scalar_fp) "mul" : x64_scalar_fp_op
+/-- Divide scalar floating-point values. -/
+syntax_affixed (suffixes := avx_scalar_fp) "div" : x64_scalar_fp_op
+/-- Minimum of scalar floating-point values. -/
+syntax_affixed (suffixes := avx_scalar_fp) "min" : x64_scalar_fp_op
+/-- Maximum of scalar floating-point values. -/
+syntax_affixed (suffixes := avx_scalar_fp) "max" : x64_scalar_fp_op
+/-- Square root of scalar floating-point value. -/
+syntax_affixed (suffixes := avx_scalar_fp) "sqrt" : x64_scalar_fp_op
+
+/-- VEX 3-operand scalar floating-point arithmetic mnemonics (`src2, src1, dst`). -/
+declare_syntax_cat x64_vscalar_fp_op (behavior := both)
+/-- VEX add scalar floating-point values. -/
+syntax_affixed (suffixes := avx_scalar_fp) "vadd" : x64_vscalar_fp_op
+/-- VEX subtract scalar floating-point values. -/
+syntax_affixed (suffixes := avx_scalar_fp) "vsub" : x64_vscalar_fp_op
+/-- VEX multiply scalar floating-point values. -/
+syntax_affixed (suffixes := avx_scalar_fp) "vmul" : x64_vscalar_fp_op
+/-- VEX divide scalar floating-point values. -/
+syntax_affixed (suffixes := avx_scalar_fp) "vdiv" : x64_vscalar_fp_op
+/-- VEX minimum of scalar floating-point values. -/
+syntax_affixed (suffixes := avx_scalar_fp) "vmin" : x64_vscalar_fp_op
+/-- VEX maximum of scalar floating-point values. -/
+syntax_affixed (suffixes := avx_scalar_fp) "vmax" : x64_vscalar_fp_op
+/-- VEX square root of scalar floating-point value. -/
+syntax_affixed (suffixes := avx_scalar_fp) "vsqrt" : x64_vscalar_fp_op
+
 /-- Shift and rotate mnemonics (1- or 2-operand forms). -/
 declare_syntax_cat x64_shift_op (behavior := both)
 /-- Shift logical left. -/
@@ -446,6 +494,12 @@ syntax (priority := low) withPosition(x64_vmov_gp_op ppSpace lineEq x64_avx_reg 
 syntax withPosition(x64_vmov_gp_op ppSpace lineEq x64_avx_reg ", " lineEq x64_operand) : x64_instr
 syntax withPosition(x64_vmov_gp_op ppSpace lineEq x64_operand ", " lineEq x64_avx_reg) : x64_instr
 syntax &"vzeroupper" : x64_instr
+syntax &"vzeroall" : x64_instr
+syntax withPosition(x64_scalar_mov_op ppSpace lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
+syntax withPosition(x64_vscalar_mov_op ppSpace lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
+syntax withPosition(x64_vscalar_mov_op ppSpace lineEq x64_avx_reg ", " lineEq x64_avx_reg ", " lineEq x64_avx_reg) : x64_instr
+syntax withPosition(x64_scalar_fp_op ppSpace lineEq x64_avx_operand ", " lineEq x64_avx_reg) : x64_instr
+syntax withPosition(x64_vscalar_fp_op ppSpace lineEq x64_avx_operand ", " lineEq x64_avx_reg ", " lineEq x64_avx_reg) : x64_instr
 syntax withPosition(x64_shift_op ppSpace lineEq x64_operand) : x64_instr
 syntax withPosition(x64_shift_op ppSpace lineEq x64_shift_count ", " lineEq x64_operand) : x64_instr
 syntax withPosition(x64_shd_op ppSpace lineEq x64_shift_count ", " lineEq x64_reg ", " lineEq x64_operand) : x64_instr

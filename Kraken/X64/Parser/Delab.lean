@@ -801,6 +801,50 @@ private def delabVmovGpOp (nExpr : Expr) : DelabM (TSyntax `x64_vmov_gp_op) := d
   | some .W64 => `(x64_vmov_gp_op| vmovq)
   | _         => failure
 
+private def delabScalarMovOp (sfx : String) (aw : Width) (w? : Option AvxWidth) :
+    X64DelabM (TSyntax `x64_instr) := do
+  unless w? == some .W128 do failure
+  let op := mkSuffixed `x64_scalar_mov_op "mov" sfx
+  let dst ← withNaryArg 1 (delabAvxRegOrMem aw)
+  let src ← withNaryArg 2 (delabAvxRegOrMem aw)
+  `(x64_instr| $op:x64_scalar_mov_op $src:x64_avx_operand, $dst:x64_avx_operand)
+
+private def delabVScalarMovOp (sfx : String) (aw : Width) (w? : Option AvxWidth) :
+    X64DelabM (TSyntax `x64_instr) := do
+  unless w? == some .W128 do failure
+  let op := mkSuffixed `x64_vscalar_mov_op "vmov" sfx
+  let dst ← withNaryArg 1 (delabAvxRegOrMem aw)
+  let src ← withNaryArg 2 (delabAvxRegOrMem aw)
+  if src matches `(x64_avx_operand| $_:x64_avx_reg) && dst matches `(x64_avx_operand| $_:x64_avx_reg) then
+    failure
+  `(x64_instr| $op:x64_vscalar_mov_op $src:x64_avx_operand, $dst:x64_avx_operand)
+
+private def delabVScalarMov3Op (sfx : String) (w? : Option AvxWidth) :
+    X64DelabM (TSyntax `x64_instr) := do
+  unless w? == some .W128 do failure
+  let op := mkSuffixed `x64_vscalar_mov_op "vmov" sfx
+  let dst ← withNaryArg 1 delabAvxReg
+  let src1 ← withNaryArg 2 delabAvxReg
+  let src2 ← withNaryArg 3 delabAvxReg
+  `(x64_instr| $op:x64_vscalar_mov_op $src2:x64_avx_reg, $src1:x64_avx_reg, $dst:x64_avx_reg)
+
+private def delabScalarFpOp (stem sfx : String) (aw : Width) (w? : Option AvxWidth) :
+    X64DelabM (TSyntax `x64_instr) := do
+  unless w? == some .W128 do failure
+  let op := mkSuffixed `x64_scalar_fp_op stem sfx
+  let dst ← withNaryArg 1 delabAvxReg
+  let src ← withNaryArg 2 (delabAvxRegOrMem aw)
+  `(x64_instr| $op:x64_scalar_fp_op $src:x64_avx_operand, $dst:x64_avx_reg)
+
+private def delabVScalarFpOp (stem sfx : String) (aw : Width) (w? : Option AvxWidth) :
+    X64DelabM (TSyntax `x64_instr) := do
+  unless w? == some .W128 do failure
+  let op := mkSuffixed `x64_vscalar_fp_op stem sfx
+  let dst ← withNaryArg 1 delabAvxReg
+  let src1 ← withNaryArg 2 delabAvxReg
+  let src2 ← withNaryArg 3 (delabAvxRegOrMem aw)
+  `(x64_instr| $op:x64_vscalar_fp_op $src2:x64_avx_operand, $src1:x64_avx_reg, $dst:x64_avx_reg)
+
 /-- Delaborate an `AvxOperation w` inside `Instr.avx aw w op` into an `x64_instr`. -/
 private def delabAvxOperation (aw : Width) (w? : Option AvxWidth) : X64DelabM (TSyntax `x64_instr) := do
   match_expr ← getExpr with
@@ -863,6 +907,43 @@ private def delabAvxOperation (aw : Width) (w? : Option AvxWidth) : X64DelabM (T
   | AvxOperation.vzeroupper _ =>
     unless w? == some .W128 do failure
     `(x64_instr| vzeroupper)
+  | AvxOperation.vzeroall _ =>
+    unless w? == some .W128 do failure
+    `(x64_instr| vzeroall)
+  | AvxOperation.movss   _ _ _   => delabScalarMovOp   "ss" aw w?
+  | AvxOperation.movsd   _ _ _   => delabScalarMovOp   "sd" aw w?
+  | AvxOperation.vmovss  _ _ _   => delabVScalarMovOp  "ss" aw w?
+  | AvxOperation.vmovsd  _ _ _   => delabVScalarMovOp  "sd" aw w?
+  | AvxOperation.vmovss3 _ _ _ _ => delabVScalarMov3Op "ss" w?
+  | AvxOperation.vmovsd3 _ _ _ _ => delabVScalarMov3Op "sd" w?
+  | AvxOperation.addss  _ _ _ => delabScalarFpOp "add"  "ss" aw w?
+  | AvxOperation.addsd  _ _ _ => delabScalarFpOp "add"  "sd" aw w?
+  | AvxOperation.subss  _ _ _ => delabScalarFpOp "sub"  "ss" aw w?
+  | AvxOperation.subsd  _ _ _ => delabScalarFpOp "sub"  "sd" aw w?
+  | AvxOperation.mulss  _ _ _ => delabScalarFpOp "mul"  "ss" aw w?
+  | AvxOperation.mulsd  _ _ _ => delabScalarFpOp "mul"  "sd" aw w?
+  | AvxOperation.divss  _ _ _ => delabScalarFpOp "div"  "ss" aw w?
+  | AvxOperation.divsd  _ _ _ => delabScalarFpOp "div"  "sd" aw w?
+  | AvxOperation.minss  _ _ _ => delabScalarFpOp "min"  "ss" aw w?
+  | AvxOperation.minsd  _ _ _ => delabScalarFpOp "min"  "sd" aw w?
+  | AvxOperation.maxss  _ _ _ => delabScalarFpOp "max"  "ss" aw w?
+  | AvxOperation.maxsd  _ _ _ => delabScalarFpOp "max"  "sd" aw w?
+  | AvxOperation.sqrtss _ _ _ => delabScalarFpOp "sqrt" "ss" aw w?
+  | AvxOperation.sqrtsd _ _ _ => delabScalarFpOp "sqrt" "sd" aw w?
+  | AvxOperation.vaddss  _ _ _ _ => delabVScalarFpOp "vadd"  "ss" aw w?
+  | AvxOperation.vaddsd  _ _ _ _ => delabVScalarFpOp "vadd"  "sd" aw w?
+  | AvxOperation.vsubss  _ _ _ _ => delabVScalarFpOp "vsub"  "ss" aw w?
+  | AvxOperation.vsubsd  _ _ _ _ => delabVScalarFpOp "vsub"  "sd" aw w?
+  | AvxOperation.vmulss  _ _ _ _ => delabVScalarFpOp "vmul"  "ss" aw w?
+  | AvxOperation.vmulsd  _ _ _ _ => delabVScalarFpOp "vmul"  "sd" aw w?
+  | AvxOperation.vdivss  _ _ _ _ => delabVScalarFpOp "vdiv"  "ss" aw w?
+  | AvxOperation.vdivsd  _ _ _ _ => delabVScalarFpOp "vdiv"  "sd" aw w?
+  | AvxOperation.vminss  _ _ _ _ => delabVScalarFpOp "vmin"  "ss" aw w?
+  | AvxOperation.vminsd  _ _ _ _ => delabVScalarFpOp "vmin"  "sd" aw w?
+  | AvxOperation.vmaxss  _ _ _ _ => delabVScalarFpOp "vmax"  "ss" aw w?
+  | AvxOperation.vmaxsd  _ _ _ _ => delabVScalarFpOp "vmax"  "sd" aw w?
+  | AvxOperation.vsqrtss _ _ _ _ => delabVScalarFpOp "vsqrt" "ss" aw w?
+  | AvxOperation.vsqrtsd _ _ _ _ => delabVScalarFpOp "vsqrt" "sd" aw w?
   | _ => failure
 
 /-- Delaborate an `Instr` into an `x64_instr`. Fails for open or non-canonical instructions so the enclosing
