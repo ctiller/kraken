@@ -159,7 +159,7 @@ def FuzzConfig.assemblable (cfg : FuzzConfig MachineData StatusFlags StateSummar
 /-- Which mnemonic to group an instruction under. We special case `rep` prefixes and drop `addr32`.
 This means that `rep movsb` is distinct from `movsb`, but `addr32 rep movsb` is not distinct from
 `rep movsb`. -/
-private def mnemonic (line : String) : String :=
+def mnemonic (line : String) : String :=
   match (line.splitOn " ").filter (· ≠ "") with
   | "addr32" :: "rep" :: w :: _ | "rep" :: w :: _ => s!"rep {w}"
   | "addr32" :: w :: _ | w :: _ => w
@@ -172,7 +172,7 @@ private def mnemonic (line : String) : String :=
 #guard mnemonic "addr32 rep movsb" == "rep movsb"
 #guard mnemonic "ldr x0, [x1, #8]" == "ldr"
 
-private def poolTarget : Nat := 64
+def poolTarget : Nat := 64
 
 /-- Builds a pool of instructions grouped by mnemonic, keeping up to `poolTarget` forms for each
 mnemonic. `only` restricts the set of mnemonics in the pool. -/

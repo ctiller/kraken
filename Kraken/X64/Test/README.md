@@ -53,75 +53,51 @@ python3 Kraken/X64/Test/asm_tests.py Kraken/X64/Test/asm/test_arithmetic.S
 ## Differential Fuzzing
 
 `fuzz_x64.py` checks Kraken's semantics against the host using semi-random sequences of
-instructions. These sequences start with random register values, end by fixing up any
-nondeterministic flags, and sandwich instructions that:
+instructions (`krakenrunner_x64 --generate`), recording the registers, flags, `ymm0`–`ymm15`, and
+the stack after every instruction, as well as the signal if an instruction faults. Where
+`Semantics.lean` leaves a result `undefined`, the hardware made some choice; `krakenrunner_x64
+--observe` recovers those choices from the recorded states (an *oracle*, see
+`Kraken/X64/Observe.lean`), so that each run becomes the checkable statement "there is an oracle
+under which Kraken computes what the hardware did". A run fails when no oracle reproduces every
+instruction, or when Kraken's ending (a misaligned SSE access, an access outside the stack) does
+not match the hardware's signal.
 
-  * are generally equally distributed among mnemonics
-    * `rep` + a mnemonic counts as a new unique mnemonic
-    * `addr32` does not make a mnemonic unique
-    * condition codes distinguish mnemonics
-  * are well-behaved
-    * they assemble
-    * they do not fault
-    * they do not take branches
-    * they do not rely on nondeterministic state
-
-Various instruction forms for each mnemonic are included in the random pool.
+Sequences start with random register initializations and draw instructions roughly equally across
+mnemonics (`rep` + mnemonic counts as a distinct mnemonic, `addr32` does not, condition codes
+distinguish mnemonics); the last instruction may end in an observable fault.
 
 ### Default run
 
 ```bash
 python3 Kraken/X64/Test/fuzz_x64.py --batches 3 --batch-size 100 --length 12
 ```
-```
-pool: 189 mnemonics
-batch 1/3: 100 seqs, 71 seq/s, 0 failures
-batch 2/3: 200 seqs, 69 seq/s, 0 failures
-batch 3/3: 300 seqs, 69 seq/s, 0 failures
-never accepted into a sequence (jumps, or every form faults): call, jmp, movzbq, movzbw, movzwl, rep stosw, ret
-least run: rep movsq (2), popw (2), popq (2), movsb (2), movsl (3)
-```
 
-If any sequence of instructions fails, the tool exits with nonzero status and prints the sequence
-and the disagreeing state.
+If any sequence fails, the tool exits with nonzero status and prints the numbered sequence, the
+first disagreeing instruction, and the differing registers, flags, `ymm`s, or stack bytes.
 
-### Focused run: `--only`
+### Focused run: `--only` and `--lean-out`
 
 `--only` takes comma-separated prefixes and restricts the pool to the mnemonics that start with one
 of them. `rep` selects the eight `rep` forms; `movs` selects `movsb` to `movsq` (and `movsbl`,
 `movslq`, `movsx`, …) but not `rep movsb`. A focused pool is built from more rounds of generation
-(64 instead of 8), so even a rarely generated mnemonic gets a varied set of forms. This is most
-useful when you're adding a new instruction or adjusting the semantics of an existing one (or maybe
-testing things out on a new emulator or hardware).
+(64 instead of 8), so even a rarely generated mnemonic gets a varied set of forms. Every prefix
+must match a mnemonic in the pool of every batch; otherwise the run stops with exit status 2.
+
+`--lean-out` writes every reproduced run to a Lean file whose declarations can be checked directly
+by evaluation (`native_decide`), with the extracted oracle as the witness:
 
 ```bash
-python3 Kraken/X64/Test/fuzz_x64.py --batches 2 --batch-size 100 --only pshuf,palignr
-```
-```
-pool: 3 mnemonics matching pshuf,palignr
-batch 1/2: 100 seqs, 39 seq/s, 0 failures
-batch 2/2: 200 seqs, 39 seq/s, 0 failures
-least run: palignr (790), pshufd (802), pshufb (808)
+python3 Kraken/X64/Test/fuzz_x64.py --only sh,sa,ro,rc --lean-out /tmp/observations.lean
+lake env lean /tmp/observations.lean
 ```
 
-In this run, two hundred sequences of (the default) twelve instructions gave each of the three
-mnemonics about 800 runs, with random `xmm` contents from the seeding at the start of every sequence.
-
-In the full run above, `movzbq` never appeared in a sequence. We can run it in its own pool:
-
-```
-$ python3 Kraken/X64/Test/fuzz_x64.py --batches 1 --batch-size 100 --only movzbq
-pool: 1 mnemonics matching movzbq
-batch 1/1: 100 seqs, 28 seq/s, 0 failures
-least run: movzbq (367)
-```
-
-Every prefix has to match a mnemonic in the pool of every batch; otherwise the run stops with exit
-status 2. `addr32` is not part of any mnemonic, so it matches nothing:
-
-```
-$ python3 Kraken/X64/Test/fuzz_x64.py --only lea,addr32
-seed 42: no assemblable instruction has a mnemonic starting with addr32
+Each statement in the output has the form:
+```lean
+example : ∃ o : Oracle, observe o ⸨prog|
+  movq $1, %rax
+  andq $3, %rax
+⸩ = { state := { regs := { rax := 0x1, rsp := 0x7ffecafee200 }, status := { cf := false, pf := false, af := true, zf := false, sf := false, of := false } }, ending := .ok } :=
+  ⟨[0x1], by native_decide⟩
 ```
 
 ### Generator CLI
@@ -134,9 +110,8 @@ stdin:
 echo '{"seed": 42, "count": 100, "length": 12, "only": []}' \
   | ./.lake/build/bin/krakenrunner_x64 --generate > generated.json
 
-# Run Kraken's semantics on sequences of instructions.
-python3 -c 'import json; print(json.dumps(json.load(open("generated.json"))["seqs"]))' \
-  | ./.lake/build/bin/krakenrunner_x64 --batch
+# Extract oracles from recorded hardware runs ({"seq": ..., "states": [...]}).
+./.lake/build/bin/krakenrunner_x64 --observe < runs.json
 ```
 
 A request with `"count": 0` lists the mnemonics that would be used without generating sequences:
