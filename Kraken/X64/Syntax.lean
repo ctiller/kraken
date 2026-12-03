@@ -270,9 +270,20 @@ inductive AvxOperation (w : AvxWidth)
   | vmovq (_ : AvxReg w) (src : AvxReg w)
   | vzeroupper
   -- SHA extensions
+  | sha1msg1 (_ : AvxDst w) (src : AvxRegOrMem w)
+  | sha1msg2 (_ : AvxDst w) (src : AvxRegOrMem w)
+  | sha1nexte (_ : AvxDst w) (src : AvxRegOrMem w)
+  | sha1rnds4 (_ : AvxDst w) (src : AvxRegOrMem w) (imm : ConstExpr)
   | sha256rnds2 (_ : AvxDst w) (src : AvxRegOrMem w)  -- reads xmm0 implicitly
   | sha256msg1 (_ : AvxDst w) (src : AvxRegOrMem w)
   | sha256msg2 (_ : AvxDst w) (src : AvxRegOrMem w)
+  -- GFNI extensions
+  | gf2p8mulb (_ : AvxDst w) (src : AvxRegOrMem w)
+  | vgf2p8mulb (_ : AvxDst w) (src1 src2 : AvxRegOrMem w)
+  | gf2p8affineqb (_ : AvxDst w) (src : AvxRegOrMem w) (imm : ConstExpr)
+  | vgf2p8affineqb (_ : AvxDst w) (src1 src2 : AvxRegOrMem w) (imm : ConstExpr)
+  | gf2p8affineinvqb (_ : AvxDst w) (src : AvxRegOrMem w) (imm : ConstExpr)
+  | vgf2p8affineinvqb (_ : AvxDst w) (src1 src2 : AvxRegOrMem w) (imm : ConstExpr)
   -- AVX-512 integer operations, without write-masking
   | vmovdqu32 (_ : AvxDst w) (src : AvxRegOrMem w)
   | vmovdqa32 (_ : AvxDst w) (src : AvxRegOrMem w)

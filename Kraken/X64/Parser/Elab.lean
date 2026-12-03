@@ -573,8 +573,12 @@ def elabAvxOp (stx : TSyntax `x64_avx_op) : TermElabM Expr := withRef stx do
   | `(x64_avx_op| movdqa)      => pure (mkConst ``AvxOperation.movdqa)
   | `(x64_avx_op| paddd)       => pure (mkConst ``AvxOperation.paddd)
   | `(x64_avx_op| pshufb)      => pure (mkConst ``AvxOperation.pshufb)
+  | `(x64_avx_op| sha1msg1)    => pure (mkConst ``AvxOperation.sha1msg1)
+  | `(x64_avx_op| sha1msg2)    => pure (mkConst ``AvxOperation.sha1msg2)
+  | `(x64_avx_op| sha1nexte)   => pure (mkConst ``AvxOperation.sha1nexte)
   | `(x64_avx_op| sha256msg1)  => pure (mkConst ``AvxOperation.sha256msg1)
   | `(x64_avx_op| sha256msg2)  => pure (mkConst ``AvxOperation.sha256msg2)
+  | `(x64_avx_op| gf2p8mulb)   => pure (mkConst ``AvxOperation.gf2p8mulb)
   | `(x64_avx_op| vmovdqu32)   => pure (mkConst ``AvxOperation.vmovdqu32)
   | `(x64_avx_op| vmovdqa32)   => pure (mkConst ``AvxOperation.vmovdqa32)
   | _ =>
@@ -590,12 +594,15 @@ def elabAvxOp (stx : TSyntax `x64_avx_op) : TermElabM Expr := withRef stx do
 /-- The `AvxOperation` constructor of an `x64_avx_imm_op`. -/
 def elabAvxImmOp (stx : TSyntax `x64_avx_imm_op) : TermElabM Expr := withRef stx do
   match stx with
-  | `(x64_avx_imm_op| pshufd)  => pure (mkConst ``AvxOperation.pshufd)
-  | `(x64_avx_imm_op| palignr) => pure (mkConst ``AvxOperation.palignr)
-  | `(x64_avx_imm_op| pblendw) => pure (mkConst ``AvxOperation.pblendw)
-  | `(x64_avx_imm_op| vprord)  => pure (mkConst ``AvxOperation.vprord)
-  | `(x64_avx_imm_op| vpsrld)  => pure (mkConst ``AvxOperation.vpsrld)
-  | _                          => throwError "invalid AVX immediate mnemonic"
+  | `(x64_avx_imm_op| pshufd)           => pure (mkConst ``AvxOperation.pshufd)
+  | `(x64_avx_imm_op| palignr)          => pure (mkConst ``AvxOperation.palignr)
+  | `(x64_avx_imm_op| pblendw)          => pure (mkConst ``AvxOperation.pblendw)
+  | `(x64_avx_imm_op| sha1rnds4)        => pure (mkConst ``AvxOperation.sha1rnds4)
+  | `(x64_avx_imm_op| gf2p8affineqb)    => pure (mkConst ``AvxOperation.gf2p8affineqb)
+  | `(x64_avx_imm_op| gf2p8affineinvqb) => pure (mkConst ``AvxOperation.gf2p8affineinvqb)
+  | `(x64_avx_imm_op| vprord)           => pure (mkConst ``AvxOperation.vprord)
+  | `(x64_avx_imm_op| vpsrld)           => pure (mkConst ``AvxOperation.vpsrld)
+  | _                                   => throwError "invalid AVX immediate mnemonic"
 
 /-- The scalar transfer width of `vmovd` (`.W32`) or `vmovq` (`.W64`). -/
 def evalVmovGpWidth (stx : TSyntax `x64_vmov_gp_op) : TermElabM Width := withRef stx do
@@ -747,6 +754,12 @@ def elabInstr (stx : TSyntax `x64_instr) : TermElabM Expr := withRef stx do
       let src1 ← elabAvxRegOrMem src1
       let dst ← elabAvxRegOrMem dst
       mkAppWidth (mkConst ``AvxOperation.vpaddd) #[dst, src1, src2]
+  | `(x64_instr| vgf2p8mulb $src2:x64_avx_operand, $src1:x64_avx_operand, $dst:x64_avx_operand) =>
+    mkAvxInstr do
+      let src2 ← elabAvxRegOrMem src2
+      let src1 ← elabAvxRegOrMem src1
+      let dst ← elabAvxRegOrMem dst
+      mkAppWidth (mkConst ``AvxOperation.vgf2p8mulb) #[dst, src1, src2]
   | `(x64_instr| $op:x64_avx_imm_op $imm:x64_imm, $src:x64_avx_operand, $dst:x64_avx_operand) =>
     mkAvxInstr do
       let mk ← elabAvxImmOp op
@@ -754,6 +767,20 @@ def elabInstr (stx : TSyntax `x64_instr) : TermElabM Expr := withRef stx do
       let src ← elabAvxRegOrMem src
       let dst ← elabAvxRegOrMem dst
       mkAppWidth mk #[dst, src, imm]
+  | `(x64_instr| vgf2p8affineqb $imm:x64_imm, $src2:x64_avx_operand, $src1:x64_avx_operand, $dst:x64_avx_operand) =>
+    mkAvxInstr do
+      let imm ← elabImm imm
+      let src2 ← elabAvxRegOrMem src2
+      let src1 ← elabAvxRegOrMem src1
+      let dst ← elabAvxRegOrMem dst
+      mkAppWidth (mkConst ``AvxOperation.vgf2p8affineqb) #[dst, src1, src2, imm]
+  | `(x64_instr| vgf2p8affineinvqb $imm:x64_imm, $src2:x64_avx_operand, $src1:x64_avx_operand, $dst:x64_avx_operand) =>
+    mkAvxInstr do
+      let imm ← elabImm imm
+      let src2 ← elabAvxRegOrMem src2
+      let src1 ← elabAvxRegOrMem src1
+      let dst ← elabAvxRegOrMem dst
+      mkAppWidth (mkConst ``AvxOperation.vgf2p8affineinvqb) #[dst, src1, src2, imm]
   | `(x64_instr| vpternlogd $imm:x64_imm, $src3:x64_avx_operand, $src2:x64_avx_operand, $dst:x64_avx_operand) =>
     mkAvxInstr do
       let imm ← elabImm imm

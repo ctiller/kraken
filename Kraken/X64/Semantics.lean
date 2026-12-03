@@ -240,6 +240,50 @@ def BitVec.alignBytes {w : Nat} (hi lo : BitVec w) (imm : BitVec 8) : BitVec w :
 def BitVec.blendWords {w : Nat} (a b : BitVec w) (imm : BitVec 8) : BitVec w :=
   BitVec.ofLanes w 16 fun i => if imm.getLsbD (i % 8) then b.lane 16 i else a.lane 16 i
 
+namespace Sha1
+
+/-- First intermediate calculation for the next four SHA-1 message dwords (`sha1msg1`). -/
+def msg1 (src1 src2 : BitVec 128) : BitVec 128 :=
+  let w0 := src1.lane 32 3; let w1 := src1.lane 32 2
+  let w2 := src1.lane 32 1; let w3 := src1.lane 32 0
+  let w4 := src2.lane 32 3; let w5 := src2.lane 32 2
+  BitVec.ofLanes 128 32 fun | 0 => w5 ^^^ w3 | 1 => w4 ^^^ w2 | 2 => w3 ^^^ w1 | _ => w2 ^^^ w0
+
+/-- Final calculation for the next four SHA-1 message dwords (`sha1msg2`). -/
+def msg2 (src1 src2 : BitVec 128) : BitVec 128 :=
+  let w13 := src2.lane 32 2; let w14 := src2.lane 32 1; let w15 := src2.lane 32 0
+  let w16 := (src1.lane 32 3 ^^^ w13).rotateLeft 1
+  let w17 := (src1.lane 32 2 ^^^ w14).rotateLeft 1
+  let w18 := (src1.lane 32 1 ^^^ w15).rotateLeft 1
+  let w19 := (src1.lane 32 0 ^^^ w16).rotateLeft 1
+  BitVec.ofLanes 128 32 fun | 0 => w19 | 1 => w18 | 2 => w17 | _ => w16
+
+/-- SHA-1 state variable E after four rounds (`sha1nexte`). -/
+def nexte (src1 src2 : BitVec 128) : BitVec 128 :=
+  let tmp := (src1.lane 32 3).rotateLeft 30
+  BitVec.ofLanes 128 32 fun | 3 => src2.lane 32 3 + tmp | i => src2.lane 32 i
+
+/-- Four SHA-1 rounds (`sha1rnds4`); only `imm[1:0]` selects the round function and constant. -/
+def rnds4 (src1 src2 : BitVec 128) (imm : BitVec 8) : BitVec 128 :=
+  let sel := imm.toNat % 4
+  let f (b c d : BitVec 32) : BitVec 32 := match sel with
+    | 0 => (b &&& c) ||| (~~~b &&& d)
+    | 2 => (b &&& c) ||| (b &&& d) ||| (c &&& d)
+    | _ => b ^^^ c ^^^ d
+  let k : BitVec 32 := match sel with
+    | 0 => 0x5a827999#32
+    | 1 => 0x6ed9eba1#32
+    | 2 => 0x8f1bbcdc#32
+    | _ => 0xca62c1d6#32
+  let round (st : BitVec 32 × BitVec 32 × BitVec 32 × BitVec 32 × BitVec 32) (wi : BitVec 32) :=
+    let (a, b, c, d, e) := st
+    (f b c d + a.rotateLeft 5 + wi + e + k, a, b.rotateLeft 30, c, d)
+  let (a, b, c, d, _) := [3, 2, 1, 0].foldl (fun st i => round st (src2.lane 32 i))
+    (src1.lane 32 3, src1.lane 32 2, src1.lane 32 1, src1.lane 32 0, 0#32)
+  BitVec.ofLanes 128 32 fun | 0 => d | 1 => c | 2 => b | _ => a
+
+end Sha1
+
 namespace Sha256
 
 /-- The round mixing of the first working word. -/
@@ -299,6 +343,44 @@ def msg2 (sums w : BitVec 128) : BitVec 128 :=
   BitVec.ofLanes 128 32 fun | 0 => w16 | 1 => w17 | 2 => w18 | _ => w19
 
 end Sha256
+
+namespace Gfni
+
+/-- Multiplication in GF(2^8) modulo `x^8 + x^4 + x^3 + x + 1` (`0x11b`). -/
+def mulByte (a b : BitVec 8) : BitVec 8 :=
+  let step (acc : BitVec 8 × BitVec 8 × BitVec 8) (_ : Nat) :=
+    let (p, ca, cb) := acc
+    let p' := if cb.getLsbD 0 then p ^^^ ca else p
+    let ca' := (ca <<< 1) ^^^ (if ca.msb then 0x1b#8 else 0#8)
+    (p', ca', cb >>> 1)
+  ((List.range 8).foldl step (0#8, a, b)).1
+
+/-- Multiplicative inverse in GF(2^8) (`x^254`, with `invByte 0 = 0`). -/
+def invByte (x : BitVec 8) : BitVec 8 :=
+  ((List.range 7).foldl (fun (acc, p) _ =>
+    let p := mulByte p p
+    (mulByte acc p, p)) (1#8, x)).1
+
+/-- Affine transform of `x` by 8x8 bit matrix `m` plus `imm` (Intel SDM `GF2P8AFFINEQB`). -/
+def affineByte (m : BitVec 64) (x imm : BitVec 8) : BitVec 8 :=
+  BitVec.ofLanes 8 1 fun b =>
+    let v := m.lane 8 (7 - b) &&& x
+    let parity := (List.range 8).foldl (fun p j => p != v.getLsbD j) false
+    BitVec.ofBool (parity != imm.getLsbD b)
+
+/-- Bytewise GF(2^8) multiplication (`gf2p8mulb` / `vgf2p8mulb`). -/
+def mul {w : Nat} (a b : BitVec w) : BitVec w :=
+  BitVec.ofLanes w 8 fun i => mulByte (a.lane 8 i) (b.lane 8 i)
+
+/-- Per-quadword GF(2^8) affine transformation (`gf2p8affineqb` / `vgf2p8affineqb`). -/
+def affine {w : Nat} (a b : BitVec w) (imm : BitVec 8) : BitVec w :=
+  BitVec.ofLanes w 8 fun i => affineByte (b.lane 64 (i / 8)) (a.lane 8 i) imm
+
+/-- Per-quadword GF(2^8) inverse + affine transformation (`gf2p8affineinvqb` / `vgf2p8affineinvqb`). -/
+def affineInv {w : Nat} (a b : BitVec w) (imm : BitVec 8) : BitVec w :=
+  BitVec.ofLanes w 8 fun i => affineByte (b.lane 64 (i / 8)) (invByte (a.lane 8 i)) imm
+
+end Gfni
 
 /-- Each lane of `c` bits of `a`, mapped by `f`. -/
 def BitVec.mapLanes {w : Nat} (c : Nat) (f : BitVec c → BitVec c) (a : BitVec w) : BitVec w :=
@@ -998,6 +1080,23 @@ match i with
   | .vmovq dst src => next (s.setAvxReg dst (((s.zmms.get src).take 64).zeroExtend _))
   | .vzeroupper => next { s with zmms := s.zmms.zeroUpper }
   -- The SHA instructions read and write the low 128 bits only.
+  | .sha1msg1 dst src =>
+    src.interp s p (checkAlign := true) (fun b s =>
+    dst.interp s p (fun a s =>
+      s.setAvxLegacy dst ((Sha1.msg1 (a.setWidth 128) (b.setWidth 128)).setWidth _) p next))
+  | .sha1msg2 dst src =>
+    src.interp s p (checkAlign := true) (fun b s =>
+    dst.interp s p (fun a s =>
+      s.setAvxLegacy dst ((Sha1.msg2 (a.setWidth 128) (b.setWidth 128)).setWidth _) p next))
+  | .sha1nexte dst src =>
+    src.interp s p (checkAlign := true) (fun b s =>
+    dst.interp s p (fun a s =>
+      s.setAvxLegacy dst ((Sha1.nexte (a.setWidth 128) (b.setWidth 128)).setWidth _) p next))
+  | .sha1rnds4 dst src imm =>
+    src.interp s p (checkAlign := true) (fun b s =>
+    dst.interp s p (fun a s =>
+    imm.interp p (fun imm =>
+      s.setAvxLegacy dst ((Sha1.rnds4 (a.setWidth 128) (b.setWidth 128) (imm.toBitVec.take 8)).setWidth _) p next)))
   | .sha256rnds2 dst src =>
     src.interp s p (checkAlign := true) (fun abef s =>
     dst.interp s p (fun cdgh s =>
@@ -1012,6 +1111,36 @@ match i with
     src.interp s p (checkAlign := true) (fun w s =>
     dst.interp s p (fun sums s =>
       s.setAvxLegacy dst ((Sha256.msg2 (sums.setWidth 128) (w.setWidth 128)).setWidth _) p next))
+  -- GFNI extensions: legacy SSE forms require 16-byte alignment and preserve upper bits;
+  -- VEX/EVEX forms allow unaligned memory and clear bits above the operation width.
+  | .gf2p8mulb dst src =>
+    src.interp s p (checkAlign := true) (fun b s =>
+    dst.interp s p (fun a s =>
+      s.setAvxLegacy dst (Gfni.mul a b) p next))
+  | .vgf2p8mulb dst src1 src2 =>
+    src2.interp s p (fun b s =>
+    src1.interp s p (fun a s =>
+      s.setAvx dst (Gfni.mul a b) p next))
+  | .gf2p8affineqb dst src imm =>
+    src.interp s p (checkAlign := true) (fun b s =>
+    dst.interp s p (fun a s =>
+    imm.interp p (fun imm =>
+      s.setAvxLegacy dst (Gfni.affine a b (imm.toBitVec.take 8)) p next)))
+  | .vgf2p8affineqb dst src1 src2 imm =>
+    src2.interp s p (fun b s =>
+    src1.interp s p (fun a s =>
+    imm.interp p (fun imm =>
+      s.setAvx dst (Gfni.affine a b (imm.toBitVec.take 8)) p next)))
+  | .gf2p8affineinvqb dst src imm =>
+    src.interp s p (checkAlign := true) (fun b s =>
+    dst.interp s p (fun a s =>
+    imm.interp p (fun imm =>
+      s.setAvxLegacy dst (Gfni.affineInv a b (imm.toBitVec.take 8)) p next)))
+  | .vgf2p8affineinvqb dst src1 src2 imm =>
+    src2.interp s p (fun b s =>
+    src1.interp s p (fun a s =>
+    imm.interp p (fun imm =>
+      s.setAvx dst (Gfni.affineInv a b (imm.toBitVec.take 8)) p next)))
   -- VEX and EVEX forms clear the destination's bits above the operation width.
   | .vmovdqu32 dst src => src.interp s p (fun val s => s.setAvx dst val p next)
   | .vmovdqa32 dst src =>

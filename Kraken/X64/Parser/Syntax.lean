@@ -328,10 +328,18 @@ syntax &"movdqa" : x64_avx_op
 syntax &"paddd" : x64_avx_op
 /-- Packed shuffle bytes (SSSE3). -/
 syntax &"pshufb" : x64_avx_op
+/-- Perform an intermediate calculation for the next four SHA-1 message dwords. -/
+syntax &"sha1msg1" : x64_avx_op
+/-- Perform a final calculation for the next four SHA-1 message dwords. -/
+syntax &"sha1msg2" : x64_avx_op
+/-- Calculate SHA-1 state variable E after four rounds. -/
+syntax &"sha1nexte" : x64_avx_op
 /-- Perform an intermediate calculation for the next four SHA-256 message dwords. -/
 syntax &"sha256msg1" : x64_avx_op
 /-- Perform a final calculation for the next four SHA-256 message dwords. -/
 syntax &"sha256msg2" : x64_avx_op
+/-- Galois field multiply bytes (GFNI). -/
+syntax &"gf2p8mulb" : x64_avx_op
 /-- Move unaligned packed 32-bit integer values (AVX-512). -/
 syntax &"vmovdqu32" : x64_avx_op
 /-- Move aligned packed 32-bit integer values (AVX-512). -/
@@ -345,6 +353,12 @@ syntax &"pshufd" : x64_avx_imm_op
 syntax &"palignr" : x64_avx_imm_op
 /-- Variable blend packed words (SSE4.1). -/
 syntax &"pblendw" : x64_avx_imm_op
+/-- Perform four rounds of SHA-1 operation. -/
+syntax &"sha1rnds4" : x64_avx_imm_op
+/-- Galois field affine transformation (GFNI). -/
+syntax &"gf2p8affineqb" : x64_avx_imm_op
+/-- Galois field affine transformation inverse (GFNI). -/
+syntax &"gf2p8affineinvqb" : x64_avx_imm_op
 /-- Rotate packed doublewords right by immediate count (AVX-512). -/
 syntax &"vprord" : x64_avx_imm_op
 /-- Shift packed doublewords logical right by immediate count (AVX-512). -/
@@ -440,7 +454,10 @@ syntax withPosition(x64_avx_op ppSpace lineEq x64_avx_operand ", " lineEq x64_av
 syntax withPosition(&"sha256rnds2" ppSpace lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
 syntax withPosition(&"sha256rnds2" ppSpace lineEq x64_avx_reg ", "  x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
 syntax withPosition(&"vpaddd" ppSpace lineEq x64_avx_operand ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
+syntax withPosition(&"vgf2p8mulb" ppSpace lineEq x64_avx_operand ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
 syntax withPosition(x64_avx_imm_op ppSpace lineEq x64_imm ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
+syntax withPosition(&"vgf2p8affineqb" ppSpace lineEq x64_imm ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
+syntax withPosition(&"vgf2p8affineinvqb" ppSpace lineEq x64_imm ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
 syntax withPosition(&"vpternlogd" ppSpace lineEq x64_imm ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
 syntax (priority := low) withPosition(x64_vmov_gp_op ppSpace lineEq x64_avx_reg ", " lineEq x64_avx_reg) : x64_instr
 syntax withPosition(x64_vmov_gp_op ppSpace lineEq x64_avx_reg ", " lineEq x64_operand) : x64_instr

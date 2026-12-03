@@ -948,11 +948,26 @@ setge %r8b
 setg %r9b
 ⸩,
     ⸨prog|
+sha1msg1 %xmm0, %xmm1
+sha1msg2 16(%rsp), %xmm2
+sha1nexte %xmm3, %xmm4
+sha1rnds4 $3, (%rax), %xmm5
 sha256rnds2 %xmm0, %xmm2, %xmm1
 sha256rnds2 (%rax), %xmm3
 sha256rnds2 %xmm0, %xmm4
 sha256msg1 %xmm4, %xmm5
 sha256msg2 16(%rsp), %xmm6
+gf2p8mulb %xmm0, %xmm1
+gf2p8mulb 16(%rsp), %xmm2
+vgf2p8mulb %xmm2, %xmm1, %xmm0
+vgf2p8mulb (%rax), %ymm3, %ymm4
+vgf2p8mulb %zmm5, %zmm6, %zmm7
+gf2p8affineqb $0x63, %xmm0, %xmm1
+gf2p8affineinvqb $0x63, 16(%rsp), %xmm2
+vgf2p8affineqb $0x63, %xmm2, %xmm1, %xmm0
+vgf2p8affineqb $0xa5, (%rax), %ymm3, %ymm4
+vgf2p8affineinvqb $0x63, %zmm5, %zmm6, %zmm7
+vgf2p8affineinvqb $0xff, 64(%rsp), %zmm8, %zmm31
 ⸩,
     ⸨prog|
 vmovdqu32 (%rsp), %zmm0
@@ -980,9 +995,19 @@ info: ⸨prog|
   vmovq %xmm0, 24(%rsp)
   pshufd $27, %xmm5, %xmm6
   vzeroupper
+  sha1msg1 %xmm0, %xmm1
+  sha1msg2 16(%rsp), %xmm2
+  sha1nexte %xmm3, %xmm4
+  sha1rnds4 $3, %xmm5, %xmm6
   sha256rnds2 %xmm0, %xmm2, %xmm1
   sha256msg1 %xmm4, %xmm5
   sha256msg2 16(%rsp), %xmm6
+  gf2p8mulb %xmm0, %xmm1
+  vgf2p8mulb %ymm2, %ymm1, %ymm0
+  gf2p8affineqb $99, %xmm0, %xmm1
+  vgf2p8affineqb $99, (%rax), %ymm3, %ymm4
+  gf2p8affineinvqb $99, 16(%rsp), %xmm2
+  vgf2p8affineinvqb $255, %zmm5, %zmm6, %zmm31
   vmovdqu32 (%rsp), %zmm0
   vmovdqa32 %zmm1, 64(%rsp)
   vpaddd %zmm2, %zmm3, %zmm4
@@ -996,9 +1021,19 @@ info: ⸨prog|
   vmovq %xmm0, 24(%rsp)
   pshufd $0x1b, %xmm5, %xmm6
   vzeroupper
+  sha1msg1 %xmm0, %xmm1
+  sha1msg2 16(%rsp), %xmm2
+  sha1nexte %xmm3, %xmm4
+  sha1rnds4 $3, %xmm5, %xmm6
   sha256rnds2 %xmm0, %xmm2, %xmm1
   sha256msg1 %xmm4, %xmm5
   sha256msg2 16(%rsp), %xmm6
+  gf2p8mulb %xmm0, %xmm1
+  vgf2p8mulb %ymm2, %ymm1, %ymm0
+  gf2p8affineqb $0x63, %xmm0, %xmm1
+  vgf2p8affineqb $0x63, (%rax), %ymm3, %ymm4
+  gf2p8affineinvqb $0x63, 16(%rsp), %xmm2
+  vgf2p8affineinvqb $0xff, %zmm5, %zmm6, %zmm31
   vmovdqu32 (%rsp), %zmm0
   vmovdqa32 %zmm1, 64(%rsp)
   vpaddd %zmm2, %zmm3, %zmm4

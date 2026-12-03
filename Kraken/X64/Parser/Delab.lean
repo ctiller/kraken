@@ -814,6 +814,9 @@ private def delabAvxOperation (aw : Width) (w? : Option AvxWidth) : X64DelabM (T
   | AvxOperation.movdqa      _ _ _ => delabAvxBinOp (← `(x64_avx_op| movdqa))      aw
   | AvxOperation.paddd       _ _ _ => delabAvxBinOp (← `(x64_avx_op| paddd))       aw
   | AvxOperation.pshufb      _ _ _ => delabAvxBinOp (← `(x64_avx_op| pshufb))      aw
+  | AvxOperation.sha1msg1    _ _ _ => delabAvxBinOp (← `(x64_avx_op| sha1msg1))    aw
+  | AvxOperation.sha1msg2    _ _ _ => delabAvxBinOp (← `(x64_avx_op| sha1msg2))    aw
+  | AvxOperation.sha1nexte   _ _ _ => delabAvxBinOp (← `(x64_avx_op| sha1nexte))   aw
   | AvxOperation.sha256rnds2 _ _ _ =>
     let dst ← withNaryArg 1 (delabAvxRegOrMem aw)
     let src ← withNaryArg 2 (delabAvxRegOrMem aw)
@@ -822,6 +825,7 @@ private def delabAvxOperation (aw : Width) (w? : Option AvxWidth) : X64DelabM (T
     `(x64_instr| sha256rnds2 $xmm0:x64_avx_reg, $src:x64_avx_operand, $dst:x64_avx_operand)
   | AvxOperation.sha256msg1  _ _ _ => delabAvxBinOp (← `(x64_avx_op| sha256msg1))  aw
   | AvxOperation.sha256msg2  _ _ _ => delabAvxBinOp (← `(x64_avx_op| sha256msg2))  aw
+  | AvxOperation.gf2p8mulb   _ _ _ => delabAvxBinOp (← `(x64_avx_op| gf2p8mulb))   aw
   | AvxOperation.vmovdqu32   _ _ _ => delabAvxBinOp (← `(x64_avx_op| vmovdqu32))   aw
   | AvxOperation.vmovdqa32   _ _ _ => delabAvxBinOp (← `(x64_avx_op| vmovdqa32))   aw
   | AvxOperation.vpaddd _ _ _ _ =>
@@ -830,11 +834,34 @@ private def delabAvxOperation (aw : Width) (w? : Option AvxWidth) : X64DelabM (T
     let src2 ← withNaryArg 3 (delabAvxRegOrMem aw)
     unless [src2, src1, dst].any avxOperandDeterminesWidth do failure
     `(x64_instr| vpaddd $src2:x64_avx_operand, $src1:x64_avx_operand, $dst:x64_avx_operand)
-  | AvxOperation.pshufd  _ _ _ _ => delabAvxImmOp (← `(x64_avx_imm_op| pshufd))  aw
-  | AvxOperation.palignr _ _ _ _ => delabAvxImmOp (← `(x64_avx_imm_op| palignr)) aw
-  | AvxOperation.pblendw _ _ _ _ => delabAvxImmOp (← `(x64_avx_imm_op| pblendw)) aw
-  | AvxOperation.vprord  _ _ _ _ => delabAvxImmOp (← `(x64_avx_imm_op| vprord))  aw
-  | AvxOperation.vpsrld  _ _ _ _ => delabAvxImmOp (← `(x64_avx_imm_op| vpsrld))  aw
+  | AvxOperation.vgf2p8mulb _ _ _ _ =>
+    let dst ← withNaryArg 1 (delabAvxRegOrMem aw)
+    let src1 ← withNaryArg 2 (delabAvxRegOrMem aw)
+    let src2 ← withNaryArg 3 (delabAvxRegOrMem aw)
+    unless [src2, src1, dst].any avxOperandDeterminesWidth do failure
+    `(x64_instr| vgf2p8mulb $src2:x64_avx_operand, $src1:x64_avx_operand, $dst:x64_avx_operand)
+  | AvxOperation.pshufd           _ _ _ _ => delabAvxImmOp (← `(x64_avx_imm_op| pshufd))           aw
+  | AvxOperation.palignr          _ _ _ _ => delabAvxImmOp (← `(x64_avx_imm_op| palignr))          aw
+  | AvxOperation.pblendw          _ _ _ _ => delabAvxImmOp (← `(x64_avx_imm_op| pblendw))          aw
+  | AvxOperation.sha1rnds4        _ _ _ _ => delabAvxImmOp (← `(x64_avx_imm_op| sha1rnds4))        aw
+  | AvxOperation.gf2p8affineqb    _ _ _ _ => delabAvxImmOp (← `(x64_avx_imm_op| gf2p8affineqb))    aw
+  | AvxOperation.gf2p8affineinvqb _ _ _ _ => delabAvxImmOp (← `(x64_avx_imm_op| gf2p8affineinvqb)) aw
+  | AvxOperation.vprord           _ _ _ _ => delabAvxImmOp (← `(x64_avx_imm_op| vprord))           aw
+  | AvxOperation.vpsrld           _ _ _ _ => delabAvxImmOp (← `(x64_avx_imm_op| vpsrld))           aw
+  | AvxOperation.vgf2p8affineqb _ _ _ _ _ =>
+    let dst ← withNaryArg 1 (delabAvxRegOrMem aw)
+    let src1 ← withNaryArg 2 (delabAvxRegOrMem aw)
+    let src2 ← withNaryArg 3 (delabAvxRegOrMem aw)
+    let imm := mkImm (← withNaryArg 4 delabConstExpr)
+    unless [src2, src1, dst].any avxOperandDeterminesWidth do failure
+    `(x64_instr| vgf2p8affineqb $imm:x64_imm, $src2:x64_avx_operand, $src1:x64_avx_operand, $dst:x64_avx_operand)
+  | AvxOperation.vgf2p8affineinvqb _ _ _ _ _ =>
+    let dst ← withNaryArg 1 (delabAvxRegOrMem aw)
+    let src1 ← withNaryArg 2 (delabAvxRegOrMem aw)
+    let src2 ← withNaryArg 3 (delabAvxRegOrMem aw)
+    let imm := mkImm (← withNaryArg 4 delabConstExpr)
+    unless [src2, src1, dst].any avxOperandDeterminesWidth do failure
+    `(x64_instr| vgf2p8affineinvqb $imm:x64_imm, $src2:x64_avx_operand, $src1:x64_avx_operand, $dst:x64_avx_operand)
   | AvxOperation.vpternlogd _ _ _ _ _ =>
     let dst ← withNaryArg 1 (delabAvxRegOrMem aw)
     let src2 ← withNaryArg 2 (delabAvxRegOrMem aw)
