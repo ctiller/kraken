@@ -153,6 +153,7 @@ def avxOperation {w} (aw : Width) (op : AvxOperation w) : String :=
   | .vprord d x i => s!"vprord ${const i}, {avxRm aw x}, {avxRm aw d}"
   | .vpsrld d x i => s!"vpsrld ${const i}, {avxRm aw x}, {avxRm aw d}"
   | .vpternlogd d b c i => s!"vpternlogd ${const i}, {avxRm aw c}, {avxRm aw b}, {avxRm aw d}"
+  | .fma kind order shape d s2 s3 => s!"v{kind}{order}{shape} {avxRm aw s3}, {avxReg s2}, {avxReg d}"
 
 def instr : Instr → String
   | .regular aw _ op => operation aw op

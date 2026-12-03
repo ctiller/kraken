@@ -801,6 +801,31 @@ private def delabVmovGpOp (nExpr : Expr) : DelabM (TSyntax `x64_vmov_gp_op) := d
   | some .W64 => `(x64_vmov_gp_op| vmovq)
   | _         => failure
 
+private def evalFmaKind? (e : Expr) : Option FmaKind :=
+  match_expr e with
+  | FmaKind.fmadd    => some .fmadd
+  | FmaKind.fmsub    => some .fmsub
+  | FmaKind.fnmadd   => some .fnmadd
+  | FmaKind.fnmsub   => some .fnmsub
+  | FmaKind.fmaddsub => some .fmaddsub
+  | FmaKind.fmsubadd => some .fmsubadd
+  | _                => none
+
+private def evalFmaOrder? (e : Expr) : Option FmaOrder :=
+  match_expr e with
+  | FmaOrder.o132 => some .o132
+  | FmaOrder.o213 => some .o213
+  | FmaOrder.o231 => some .o231
+  | _             => none
+
+private def evalFmaShape? (e : Expr) : Option FmaShape :=
+  match_expr e with
+  | FmaShape.ps => some .ps
+  | FmaShape.pd => some .pd
+  | FmaShape.ss => some .ss
+  | FmaShape.sd => some .sd
+  | _           => none
+
 /-- Delaborate an `AvxOperation w` inside `Instr.avx aw w op` into an `x64_instr`. -/
 private def delabAvxOperation (aw : Width) (w? : Option AvxWidth) : X64DelabM (TSyntax `x64_instr) := do
   match_expr ← getExpr with
@@ -863,6 +888,23 @@ private def delabAvxOperation (aw : Width) (w? : Option AvxWidth) : X64DelabM (T
   | AvxOperation.vzeroupper _ =>
     unless w? == some .W128 do failure
     `(x64_instr| vzeroupper)
+  | AvxOperation.fma _ kindExpr orderExpr shapeExpr _ _ _ =>
+    let some kind := evalFmaKind? kindExpr | failure
+    let some order := evalFmaOrder? orderExpr | failure
+    let some shape := evalFmaShape? shapeExpr | failure
+    if shape matches .ss | .sd then
+      unless w? == some .W128 do failure
+      if kind matches .fmaddsub | .fmsubadd then failure
+    let stem := match kind with
+      | .fmadd => "vfmadd" | .fmsub => "vfmsub" | .fnmadd => "vfnmadd"
+      | .fnmsub => "vfnmsub" | .fmaddsub => "vfmaddsub" | .fmsubadd => "vfmsubadd"
+    let sfx := (match order with | .o132 => "132" | .o213 => "213" | .o231 => "231") ++
+      (match shape with | .ps => "ps" | .pd => "pd" | .ss => "ss" | .sd => "sd")
+    let op := mkSuffixed `x64_fma_op stem sfx
+    let dst ← withNaryArg 4 delabAvxReg
+    let src2 ← withNaryArg 5 delabAvxReg
+    let src3 ← withNaryArg 6 (delabAvxRegOrMem aw)
+    `(x64_instr| $op:x64_fma_op $src3:x64_avx_operand, $src2:x64_avx_reg, $dst:x64_avx_reg)
   | _ => failure
 
 /-- Delaborate an `Instr` into an `x64_instr`. Fails for open or non-canonical instructions so the enclosing

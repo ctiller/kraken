@@ -486,9 +486,9 @@ run_meta do
 
 end data_words
 
-section error_reporting
-
 local elab "elabX64% " s:str : term => elabX64 s.getString
+
+section error_reporting
 
 /-- error: <input>:1:5: unexpected end of input -/
 #guard_msgs in
@@ -963,6 +963,16 @@ vprord $7, %zmm7, %zmm8
 vpsrld $3, %xmm9, %xmm10
 vpternlogd $0xca, %zmm11, %zmm12, %zmm13
 vpternlogd $0x96, 64(%rsp), %zmm14, %zmm31
+⸩,
+    ⸨prog|
+vfmadd132ps %xmm2, %xmm1, %xmm0
+vfmadd213pd (%rsp), %ymm3, %ymm4
+vfmadd231ps 64(%rsp), %zmm17, %zmm31
+vfmsub132ss 4(%rsp), %xmm1, %xmm0
+vfnmadd213sd %xmm2, %xmm1, %xmm0
+vfnmsub231ss 4(%esp), %xmm17, %xmm16
+vfmaddsub132ps %ymm2, %ymm1, %ymm0
+vfmsubadd231pd (%rax), %zmm1, %zmm2
 ⸩
   ].allM agreesWithCombinatorParser
 
@@ -1015,6 +1025,62 @@ info: ⸨prog|
 -/
 #guard_msgs in
 #check (⸨dir| addq $1, %rax ⸩ :: rest)
+
+/--
+info: ⸨prog|
+  vfmadd132ps %xmm2, %xmm1, %xmm0
+  vfmadd213pd (%rsp), %ymm3, %ymm4
+  vfmadd231ps 64(%rsp), %zmm17, %zmm31
+  vfmsub132ss 4(%rsp), %xmm1, %xmm0
+  vfnmadd213sd %xmm2, %xmm1, %xmm0
+  vfnmsub231ss 4(%esp), %xmm17, %xmm16
+  vfmaddsub132ps %ymm2, %ymm1, %ymm0
+  vfmsubadd231pd (%rax), %zmm1, %zmm2⸩ : List _root_.Directive
+-/
+#guard_msgs in
+#check ⸨prog|
+  vfmadd132ps %xmm2, %xmm1, %xmm0
+  vfmadd213pd (%rsp), %ymm3, %ymm4
+  vfmadd231ps 64(%rsp), %zmm17, %zmm31
+  vfmsub132ss 4(%rsp), %xmm1, %xmm0
+  vfnmadd213sd %xmm2, %xmm1, %xmm0
+  vfnmsub231ss 4(%esp), %xmm17, %xmm16
+  vfmaddsub132ps %ymm2, %ymm1, %ymm0
+  vfmsubadd231pd (%rax), %zmm1, %zmm2
+⸩
+
+-- Alternating FMA forms have no scalar variants.
+/-- error: <input>:1:0: expected end of input -/
+#guard_msgs in
+#check elabX64% "vfmaddsub132ss %xmm2, %xmm1, %xmm0"
+
+/-- error: <input>:1:0: expected end of input -/
+#guard_msgs in
+#check elabX64% "vfmsubadd231sd (%rsp), %xmm1, %xmm0"
+
+-- Scalar FMA requires 128-bit XMM registers.
+/-- error: type error: w128 != w256 -/
+#guard_msgs in
+#check ⸨prog| vfmadd132ss %ymm2, %ymm1, %ymm0 ⸩
+
+/-- error: type error: w128 != w256 -/
+#guard_msgs in
+#check ⸨prog| vfmadd231ps %xmm2, %ymm1, %ymm0 ⸩
+
+-- Non-canonical scalar alternating or wide-scalar ASTs fall back instead of delaborating invalid syntax.
+/--
+info: avx Width.W64 AvxWidth.W128
+  (AvxOperation.fma FmaKind.fmaddsub FmaOrder.o132 FmaShape.ss (⸨reg| %xmm0 ⸩) (⸨reg| %xmm1 ⸩) ↑(⸨reg| %xmm2 ⸩)) : Instr
+-/
+#guard_msgs in
+#check (Instr.avx .W64 .W128 (.fma .fmaddsub .o132 .ss (.xmm .mm0) (.xmm .mm1) (.avx (.xmm .mm2))) : Instr)
+
+/--
+info: avx Width.W64 AvxWidth.W256
+  (AvxOperation.fma FmaKind.fmadd FmaOrder.o132 FmaShape.ss (⸨reg| %ymm0 ⸩) (⸨reg| %ymm1 ⸩) ↑(⸨reg| %ymm2 ⸩)) : Instr
+-/
+#guard_msgs in
+#check (Instr.avx .W64 .W256 (.fma .fmadd .o132 .ss (.ymm .mm0) (.ymm .mm1) (.avx (.ymm .mm2))) : Instr)
 
 end sse_and_vex
 

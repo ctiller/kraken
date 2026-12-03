@@ -4,6 +4,8 @@ import Kraken.Attribute
 public import Kraken.Layout
 public import Kraken.Mem
 meta import Kraken.Mem
+public import Kraken.X64.SoftFloat
+meta import Kraken.X64.SoftFloat
 public import Kraken.X64.Syntax
 meta import Kraken.X64.Syntax
 public import Lean.ToExpr
@@ -522,6 +524,14 @@ match o with
   | .avx r => ret (s.zmms.get r) s
   | .mem a => a.interp s.regs p (fun addr => s.loadAvx (addr.zeroExtend _) w ret checkAlign)
 
+/-- Reads a scalar (`W32`/`W64`) lane from an AVX register or unaligned memory operand. -/
+def AvxRegOrMem.interpScalar {aw} [AddressSize]
+  (o : AvxRegOrMem aw) (w : Width) (s : MachineData) (p : Std.Rco Int64)
+  (ret : w.type → MachineData → Effects) : Effects :=
+match o with
+  | .avx r => ret ((s.zmms.get r).take w.bits) s
+  | .mem a => a.interp s.regs p (fun addr => s.load (addr.zeroExtend _) w ret)
+
 @[kstep]
 def MachineData.setReg (s : MachineData) {w} (r : Reg w) (v : w.type) : MachineData :=
   { s with regs := s.regs.set r v }
@@ -946,6 +956,22 @@ set_option maxHeartbeats 1000000
   | .std => next { s with df := true }
   | nop _ | nopalign _ _ => next s
 
+/-- Evaluates one FMA3 lane `i` of `v<kind><order>* dst, src2, src3` (Intel operand order). -/
+def fmaLane (kind : FmaKind) (order : FmaOrder) (fmt : FpFmt) (i : Nat)
+    (a b c : BitVec fmt.bits) : BitVec fmt.bits :=
+  let (x, y, z) := match order with
+    | .o132 => (a, c, b)
+    | .o213 => (b, a, c)
+    | .o231 => (b, c, a)
+  let (negP, negC) := match kind with
+    | .fmadd => (false, false)
+    | .fmsub => (false, true)
+    | .fnmadd => (true, false)
+    | .fnmsub => (true, true)
+    | .fmaddsub => (false, i % 2 == 0)
+    | .fmsubadd => (false, i % 2 == 1)
+  fmt.fma negP negC x y z
+
 -- AVX Operations Interpreter
 def AvxOperation.interp [address_size : AddressSize]
   {w} (i : AvxOperation w) (p : Std.Rco Int64) (s : MachineData)
@@ -1037,6 +1063,26 @@ match i with
     dst.interp s p (fun a s =>
     imm.interp p (fun imm =>
       s.setAvx dst (BitVec.ternaryLogic a b c (imm.toBitVec.take 8)) p next))))
+  | .fma kind order shape dst src2 src3 =>
+    match shape with
+    | .ss =>
+      src3.interpScalar .W32 s p fun c s =>
+        let a := s.zmms.get dst
+        let res := fmaLane kind order .f32 0 (a.take 32) ((s.zmms.get src2).take 32) c
+        next (s.setAvxReg dst (a.replaceLow res))
+    | .sd =>
+      src3.interpScalar .W64 s p fun c s =>
+        let a := s.zmms.get dst
+        let res := fmaLane kind order .f64 0 (a.take 64) ((s.zmms.get src2).take 64) c
+        next (s.setAvxReg dst (a.replaceLow res))
+    | .ps | .pd =>
+      let fmt := if shape == .ps then FpFmt.f32 else FpFmt.f64
+      src3.interp s p fun c s =>
+        let a := s.zmms.get dst
+        let b := s.zmms.get src2
+        let res := BitVec.ofLanes w.bits fmt.bits fun i =>
+          fmaLane kind order fmt i (a.lane fmt.bits i) (b.lane fmt.bits i) (c.lane fmt.bits i)
+        next (s.setAvxReg dst res)
 
 @[kstep]
 def Instr.interp

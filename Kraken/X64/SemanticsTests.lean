@@ -79,3 +79,60 @@ private def busy : MachineData :=
     Operation.interp (w := .W64) (.jcc .z "missing_target") ⟨0, 2⟩ { s with status := { s.status with zf := true } } (fun st => .done ⟨st, 2⟩) (fun a st => .done ⟨st, a⟩)) with
   | .resolve_label l _ => l == "missing_target"
   | _ => false
+
+/-! `SoftFloat.fma` and FMA3 memory/lane semantics. -/
+
+-- Single rounding: `(1 + 2^-23)^2 - (1 + 2^-22) = 2^-46` (double rounding yields `0.0`).
+#guard FpFmt.f32.fma false true 0x3f800001#32 0x3f800001#32 0x3f800002#32 == 0x28800000#32
+-- Single rounding avoids intermediate overflow: `max_f64 * 2.0 - max_f64 = max_f64`.
+#guard FpFmt.f64.fma false true 0x7fefffffffffffff#64 0x4000000000000000#64 0x7fefffffffffffff#64 ==
+  0x7fefffffffffffff#64
+-- Tiny negative product underflowing to `-0.0` even when adding `+0.0`.
+#guard FpFmt.f32.fma false false 0x80800000#32 0x00800000#32 0x00000000#32 == 0x80000000#32
+-- Halfway tie-to-even from largest subnormal to smallest normal: `2^-126 * (1 - 2^-24) + 0 = 2^-126`.
+#guard FpFmt.f32.fma false false 0x00800000#32 0x3f7fffff#32 0x00000000#32 == 0x00800000#32
+-- Signed zeros and exact cancellation.
+#guard FpFmt.f32.fma false false 0x00000000#32 0x80000000#32 0x80000000#32 == 0x80000000#32
+#guard FpFmt.f32.fma true true 0x00000000#32 0x00000000#32 0x00000000#32 == 0x80000000#32
+#guard FpFmt.f32.fma false true 0x3f800000#32 0x3f800000#32 0x3f800000#32 == 0x00000000#32
+-- Infinities and invalid operations.
+#guard FpFmt.f32.fma false false 0x7f800000#32 0x3f800000#32 0x7f800000#32 == 0x7f800000#32
+#guard FpFmt.f32.fma false true 0x7f800000#32 0x3f800000#32 0x7f800000#32 == 0xffc00000#32
+#guard FpFmt.f32.fma false false 0x00000000#32 0x7f800000#32 0x3f800000#32 == 0xffc00000#32
+-- NaN priority: first NaN in `(a, b, c)` propagates quieted with its original sign, even over `0 * inf`.
+#guard FpFmt.f32.fma false false 0x00000000#32 0x7f800000#32 0x7fc00003#32 == 0x7fc00003#32
+#guard FpFmt.f32.fma false false 0x00000000#32 0x7f800000#32 0x7f800003#32 == 0x7fc00003#32
+#guard FpFmt.f32.fma true true 0x7fc00001#32 0x7f800002#32 0x7f800003#32 == 0x7fc00001#32
+#guard FpFmt.f32.fma true true 0x3f800000#32 0x7f800002#32 0x7fc00003#32 == 0x7fc00002#32
+#guard FpFmt.f32.fma true true 0xffc00001#32 0x3f800000#32 0x3f800000#32 == 0xffc00001#32
+-- Operand-order NaN priority (`132` -> `[dst, src3, src2]`, `213` -> `[src2, dst, src3]`, `231` -> `[src2, src3, dst]`).
+#guard fmaLane .fmadd .o132 .f32 0 0x7fc00001#32 0x7fc00002#32 0x7fc00003#32 == 0x7fc00001#32
+#guard fmaLane .fmadd .o213 .f32 0 0x7fc00001#32 0x7fc00002#32 0x7fc00003#32 == 0x7fc00002#32
+#guard fmaLane .fmadd .o231 .f32 0 0x7fc00001#32 0x3f800000#32 0x7fc00003#32 == 0x7fc00003#32
+#guard fmaLane .fmadd .o132 .f32 0 0x3f800000#32 0x7fc00002#32 0x7fc00003#32 == 0x7fc00003#32
+
+-- Scalar FMA reads only 4 (`ss`) or 8 (`sd`) bytes unaligned; packed reads full vector width unaligned.
+private def sRax : MachineData :=
+  { dmem := (List.replicate 128 0).At 0x1000, regs := { rax := 0x1001 } }
+private def fmaMem (addr : AddrExpr := ⟨some (.reg .rax), none, .int64 0⟩) {w} : AvxRegOrMem w := .mem addr
+
+#guard (letI : AddressSize := ⟨.W64⟩
+  accessChecks (AvxOperation.interp (w := .W128)
+    (.fma .fmadd .o231 .ss (.xmm .mm0) (.xmm .mm1) fmaMem) ⟨0, 5⟩ sRax fun s => .done ⟨s, 5⟩)) ==
+  some ([(0x1001, 0x1005)], [])
+#guard (letI : AddressSize := ⟨.W64⟩
+  accessChecks (AvxOperation.interp (w := .W128)
+    (.fma .fmadd .o231 .sd (.xmm .mm0) (.xmm .mm1) fmaMem) ⟨0, 5⟩ sRax fun s => .done ⟨s, 5⟩)) ==
+  some ([(0x1001, 0x1009)], [])
+#guard (letI : AddressSize := ⟨.W64⟩
+  accessChecks (AvxOperation.interp (w := .W128)
+    (.fma .fmadd .o231 .ps (.xmm .mm0) (.xmm .mm1) fmaMem) ⟨0, 5⟩ sRax fun s => .done ⟨s, 5⟩)) ==
+  some ([(0x1001, 0x1011)], [])
+#guard (letI : AddressSize := ⟨.W64⟩
+  accessChecks (AvxOperation.interp (w := .W256)
+    (.fma .fmadd .o231 .pd (.ymm .mm0) (.ymm .mm1) fmaMem) ⟨0, 5⟩ sRax fun s => .done ⟨s, 5⟩)) ==
+  some ([(0x1001, 0x1021)], [])
+#guard (letI : AddressSize := ⟨.W64⟩
+  accessChecks (AvxOperation.interp (w := .W512)
+    (.fma .fmadd .o231 .ps (.zmm .mm0) (.zmm .mm1) fmaMem) ⟨0, 5⟩ sRax fun s => .done ⟨s, 5⟩)) ==
+  some ([(0x1001, 0x1041)], [])

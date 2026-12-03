@@ -229,6 +229,19 @@ declare_affixes ext_s extends ext_z
 declare_affixes avx_ps
   | /-- Packed single-precision floating-point (32-bit lanes). -/         "ps"
 
+declare_affixes fma_order
+  | /-- Multiply operands 1 and 3, add/subtract operand 2. -/             "132"
+  | /-- Multiply operands 2 and 1, add/subtract operand 3. -/             "213"
+  | /-- Multiply operands 2 and 3, add/subtract operand 1. -/             "231"
+
+declare_affixes fma_packed
+  | /-- Packed single-precision floating-point (32-bit lanes). -/         "ps"
+  | /-- Packed double-precision floating-point (64-bit lanes). -/         "pd"
+
+declare_affixes fma_shape extends fma_packed
+  | /-- Scalar single-precision floating-point (low 32 bits). -/          "ss"
+  | /-- Scalar double-precision floating-point (low 64 bits). -/          "sd"
+
 /-- Binary ALU/move mnemonics taking `(src : Operand, dst : RegOrMem)`. -/
 declare_syntax_cat x64_bin_op (behavior := both)
 /-- Integer addition (`dst ← dst + src`). -/
@@ -357,6 +370,21 @@ syntax &"vmovd" : x64_vmov_gp_op
 /-- Move quadword between XMM and 64-bit GPR/memory or XMM (zeroing upper bits). -/
 syntax &"vmovq" : x64_vmov_gp_op
 
+/-- FMA3 fused multiply-add mnemonics (`v<kind><132|213|231><ps|pd|ss|sd>`). -/
+declare_syntax_cat x64_fma_op (behavior := both)
+/-- Fused multiply-add (`+(x * y) + z`). -/
+syntax_affixed (suffixes := fma_order, fma_shape) "vfmadd" : x64_fma_op
+/-- Fused multiply-subtract (`+(x * y) - z`). -/
+syntax_affixed (suffixes := fma_order, fma_shape) "vfmsub" : x64_fma_op
+/-- Fused negative multiply-add (`-(x * y) + z`). -/
+syntax_affixed (suffixes := fma_order, fma_shape) "vfnmadd" : x64_fma_op
+/-- Fused negative multiply-subtract (`-(x * y) - z`). -/
+syntax_affixed (suffixes := fma_order, fma_shape) "vfnmsub" : x64_fma_op
+/-- Fused multiply-alternating add/subtract (packed only). -/
+syntax_affixed (suffixes := fma_order, fma_packed) "vfmaddsub" : x64_fma_op
+/-- Fused multiply-alternating subtract/add (packed only). -/
+syntax_affixed (suffixes := fma_order, fma_packed) "vfmsubadd" : x64_fma_op
+
 /-- Shift and rotate mnemonics (1- or 2-operand forms). -/
 declare_syntax_cat x64_shift_op (behavior := both)
 /-- Shift logical left. -/
@@ -442,6 +470,7 @@ syntax withPosition(&"sha256rnds2" ppSpace lineEq x64_avx_reg ", "  x64_avx_oper
 syntax withPosition(&"vpaddd" ppSpace lineEq x64_avx_operand ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
 syntax withPosition(x64_avx_imm_op ppSpace lineEq x64_imm ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
 syntax withPosition(&"vpternlogd" ppSpace lineEq x64_imm ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
+syntax withPosition(x64_fma_op ppSpace lineEq x64_avx_operand ", " lineEq x64_avx_reg ", " lineEq x64_avx_reg) : x64_instr
 syntax (priority := low) withPosition(x64_vmov_gp_op ppSpace lineEq x64_avx_reg ", " lineEq x64_avx_reg) : x64_instr
 syntax withPosition(x64_vmov_gp_op ppSpace lineEq x64_avx_reg ", " lineEq x64_operand) : x64_instr
 syntax withPosition(x64_vmov_gp_op ppSpace lineEq x64_operand ", " lineEq x64_avx_reg) : x64_instr

@@ -103,6 +103,11 @@ def AvxRegOrMem.toStr {w} (rm : AvxRegOrMem w) (addr_w : Width := .W64) : String
     | .W128 => "XMMWORD PTR " ++ a.toStr addr_w
 instance {w} : ToString (AvxRegOrMem w) where toString rm := rm.toStr
 
+def AvxRegOrMem.toStrScalar {w} (rm : AvxRegOrMem w) (memWidth : Width) (addr_w : Width := .W64) : String :=
+  match rm with
+  | .avx r => ToString.toString r
+  | .mem a => (RegOrMem.mem a : RegOrMem memWidth).toStr addr_w
+
 def Operand.toStr {w} (op : Operand w) (addr_w : Width := .W64) : String := match op with
   | .regOrMem rm => rm.toStr addr_w
   | .imm (.int64 i) => toString i
@@ -192,6 +197,16 @@ def Operation.toStr {w} (op : Operation w) (addr_w : Width := .W64) : String := 
   | .nopalign a (some p) => s!".align {a}, {p}"
 instance {w} : ToString (Operation w) where toString op := op.toStr
 
+instance : ToString FmaKind where toString
+  | .fmadd => "fmadd" | .fmsub => "fmsub" | .fnmadd => "fnmadd"
+  | .fnmsub => "fnmsub" | .fmaddsub => "fmaddsub" | .fmsubadd => "fmsubadd"
+
+instance : ToString FmaOrder where toString
+  | .o132 => "132" | .o213 => "213" | .o231 => "231"
+
+instance : ToString FmaShape where toString
+  | .ps => "ps" | .pd => "pd" | .ss => "ss" | .sd => "sd"
+
 /-- The mnemonic of a move between a vector register and 32 or 64 bits elsewhere. -/
 def vmovName (n : Width) : String := if n == .W32 then "vmovd" else "vmovq"
 
@@ -222,6 +237,12 @@ def AvxOperation.toStr {w} (op : AvxOperation w) (addr_w : Width := .W64) : Stri
   | .vprord dst src imm => s!"vprord {dst.toStr addr_w}, {src.toStr addr_w}, {imm}"
   | .vpsrld dst src imm => s!"vpsrld {dst.toStr addr_w}, {src.toStr addr_w}, {imm}"
   | .vpternlogd dst b c imm => s!"vpternlogd {dst.toStr addr_w}, {b.toStr addr_w}, {c.toStr addr_w}, {imm}"
+  | .fma kind order shape dst src2 src3 =>
+    let s3 := match shape with
+      | .ss => src3.toStrScalar .W32 addr_w
+      | .sd => src3.toStrScalar .W64 addr_w
+      | .ps | .pd => src3.toStr addr_w
+    s!"v{kind}{order}{shape} {dst}, {src2}, {s3}"
 instance {w} : ToString (Operation w) where toString op := op.toStr
 
 instance : ToString Instr where

@@ -604,6 +604,30 @@ def evalVmovGpWidth (stx : TSyntax `x64_vmov_gp_op) : TermElabM Width := withRef
   | `(x64_vmov_gp_op| vmovq) => pure .W64
   | _                        => throwError "invalid VEX scalar move mnemonic"
 
+/-- Evaluate an `x64_fma_op` mnemonic into its `(kind, order, shape)` triple. -/
+def evalFmaOp (stx : TSyntax `x64_fma_op) : TermElabM (FmaKind × FmaOrder × FmaShape) := withRef stx do
+  let (stem, sfx) ← splitSuffixed stx
+  let kind ← match stem with
+    | "vfmadd"    => pure FmaKind.fmadd
+    | "vfmsub"    => pure FmaKind.fmsub
+    | "vfnmadd"   => pure FmaKind.fnmadd
+    | "vfnmsub"   => pure FmaKind.fnmsub
+    | "vfmaddsub" => pure FmaKind.fmaddsub
+    | "vfmsubadd" => pure FmaKind.fmsubadd
+    | _           => throwError "invalid FMA mnemonic '{stem}'"
+  let order ← match (sfx.dropEnd 2).toString with
+    | "132" => pure FmaOrder.o132
+    | "213" => pure FmaOrder.o213
+    | "231" => pure FmaOrder.o231
+    | o     => throwError "invalid FMA operand order '{o}'"
+  let shape ← match (sfx.takeEnd 2).toString with
+    | "ps" => pure FmaShape.ps
+    | "pd" => pure FmaShape.pd
+    | "ss" => pure FmaShape.ss
+    | "sd" => pure FmaShape.sd
+    | s    => throwError "invalid FMA shape '{s}'"
+  return (kind, order, shape)
+
 /-- The `Operation` constructor for the stem of an `x64_shift_op`. -/
 def elabShiftOp : String → TermElabM Expr
   | "shl" | "sal" => pure (mkConst ``Operation.shl)
@@ -761,6 +785,15 @@ def elabInstr (stx : TSyntax `x64_instr) : TermElabM Expr := withRef stx do
       let src2 ← elabAvxRegOrMem src2
       let dst ← elabAvxRegOrMem dst
       mkAppWidth (mkConst ``AvxOperation.vpternlogd) #[dst, src2, src3, imm]
+  | `(x64_instr| $op:x64_fma_op $src3:x64_avx_operand, $src2:x64_avx_reg, $dst:x64_avx_reg) =>
+    let (kind, order, shape) ← evalFmaOp op
+    let width? := match shape with | .ss | .sd => some .W128 | .ps | .pd => none
+    mkAvxInstr (width? := width?) do
+      let src3 ← elabAvxRegOrMem src3
+      let src2 ← elabAvxReg src2
+      let dst ← elabAvxReg dst
+      mkAppWidth (mkConst ``AvxOperation.fma)
+        #[toExpr kind, toExpr order, toExpr shape, dst, src2, src3]
   | `(x64_instr| $op:x64_vmov_gp_op $src:x64_avx_reg, $dst:x64_avx_reg) =>
     let n ← evalVmovGpWidth op
     if n != .W64 then throwErrorAt op "vmovd takes no two xmm operands"

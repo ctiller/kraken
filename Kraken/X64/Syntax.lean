@@ -246,6 +246,15 @@ inductive Operation (w : Width)
   | nopalign (alignment : Nat) (pad : Option Nat)
   deriving Repr, DecidableEq, Hashable, Lean.ToExpr
 
+inductive FmaKind | fmadd | fmsub | fnmadd | fnmsub | fmaddsub | fmsubadd
+  deriving Repr, BEq, DecidableEq, Hashable, Lean.ToExpr
+
+inductive FmaOrder | o132 | o213 | o231
+  deriving Repr, BEq, DecidableEq, Hashable, Lean.ToExpr
+
+inductive FmaShape | ps | pd | ss | sd
+  deriving Repr, BEq, DecidableEq, Hashable, Lean.ToExpr
+
 -- The non-v* variants take SSE registers only.
 -- TODO: AVX512 extensions (write-masking, ...)
 inductive AvxOperation (w : AvxWidth)
@@ -280,6 +289,9 @@ inductive AvxOperation (w : AvxWidth)
   | vprord (_ : AvxDst w) (src : AvxRegOrMem w) (imm : ConstExpr)
   | vpsrld (_ : AvxDst w) (src : AvxRegOrMem w) (imm : ConstExpr)
   | vpternlogd (_ : AvxDst w) (src2 src3 : AvxRegOrMem w) (imm : ConstExpr)
+  -- FMA3 fused multiply-add (`dst := ±(x * y) ± z` with single rounding)
+  | fma (kind : FmaKind) (order : FmaOrder) (shape : FmaShape)
+      (dst src2 : AvxReg w) (src3 : AvxRegOrMem w)
   deriving Repr, DecidableEq, Hashable, Lean.ToExpr
 
 inductive Instr

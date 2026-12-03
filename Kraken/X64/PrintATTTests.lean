@@ -79,6 +79,22 @@ def corpus : List String := [
   "vmovdqu32 (%rsp), %zmm0", "vmovdqa32 %zmm1, 64(%rsp)", "vpaddd %zmm2, %zmm3, %zmm4",
   "vpaddd (%rax), %ymm5, %ymm6", "vprord $7, %zmm7, %zmm8", "vpsrld $3, %xmm9, %xmm10",
   "vpternlogd $0xca, %zmm11, %zmm12, %zmm13", "vpternlogd $0x96, 64(%rsp), %zmm14, %zmm31",
+  -- FMA3
+  "vfmadd132ps %xmm2, %xmm1, %xmm0", "vfmadd213ps (%rsp), %ymm3, %ymm4",
+  "vfmadd231ps 64(%rsp), %zmm17, %zmm31", "vfmadd132pd %xmm2, %xmm1, %xmm0",
+  "vfmadd213pd 32(%rsp), %ymm5, %ymm6", "vfmadd231pd %zmm7, %zmm8, %zmm9",
+  "vfmadd132ss 4(%rsp), %xmm1, %xmm0", "vfmadd213ss %xmm2, %xmm1, %xmm0",
+  "vfmadd231sd 8(%rsp), %xmm1, %xmm0", "vfmadd132sd %xmm17, %xmm16, %xmm18",
+  "vfmsub132ps %xmm2, %xmm1, %xmm0", "vfmsub213pd (%rax), %ymm1, %ymm2",
+  "vfmsub231ss 4(%esp), %xmm1, %xmm0", "vfmsub132sd 8(%rsp), %xmm2, %xmm3",
+  "vfnmadd132ps (%rsp), %xmm1, %xmm0", "vfnmadd213pd %zmm1, %zmm2, %zmm3",
+  "vfnmadd231ss %xmm2, %xmm1, %xmm0", "vfnmadd213sd (%rax), %xmm1, %xmm0",
+  "vfnmsub132ps %ymm2, %ymm1, %ymm0", "vfnmsub213pd (%rsp), %zmm1, %zmm2",
+  "vfnmsub231ss (%rsp), %xmm1, %xmm0", "vfnmsub213sd %xmm2, %xmm1, %xmm0",
+  "vfmaddsub132ps %xmm2, %xmm1, %xmm0", "vfmaddsub213pd (%rsp), %ymm1, %ymm2",
+  "vfmaddsub231ps %zmm1, %zmm2, %zmm3",
+  "vfmsubadd132pd %xmm2, %xmm1, %xmm0", "vfmsubadd213ps (%rsp), %ymm1, %ymm2",
+  "vfmsubadd231pd (%rax), %zmm1, %zmm2",
   -- data words: a label, a difference of labels, a literal
   ".short sym", "a:\nb:\n  .short b - a", ".short 7",
   ".long sym", "a:\nb:\n  .long b-a", ".long -1",
@@ -113,6 +129,19 @@ run_meta do
 
 run_meta do
   assert! ← ["cmove %ax, %bx", "cmovzl %eax, %ebx", "cmovnew %ax, %bx", "cmovnel %eax, %ebx", "cmovneq %rax, %rbx"].allM roundtrips
+
+-- All 60 valid FMA3 mnemonics round-trip cleanly.
+run_meta do
+  let mut all : List String := []
+  for k in ["vfmadd", "vfmsub", "vfnmadd", "vfnmsub", "vfmaddsub", "vfmsubadd"] do
+    for o in ["132", "213", "231"] do
+      for s in ["ps", "pd"] do
+        all := s!"{k}{o}{s} %xmm2, %xmm1, %xmm0" :: all
+      if k != "vfmaddsub" && k != "vfmsubadd" then
+        for s in ["ss", "sd"] do
+          all := s!"{k}{o}{s} %xmm2, %xmm1, %xmm0" :: all
+  assert! all.length == 60
+  assert! ← all.allM roundtrips
 
 -- Printed form is canonical AT&T.
 run_meta do

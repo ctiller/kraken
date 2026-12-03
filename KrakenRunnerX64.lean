@@ -103,10 +103,15 @@ partial def evalEffects (h : UInt64) (sawUndef : Bool) : Effects → Option (Mac
   | _ => none
 
 instance : Gen Width := ⟨gen_ctors% Width⟩
-instance : Gen AvxWidth := ⟨gen_ctors% AvxWidth⟩
-instance : Gen RegMm := ⟨gen_ctors% RegMm⟩
+-- AVX-512 (`zmm`, `mm16`–`mm31`) is excluded by `runAssembler` (`-march=+noavx512f`).
+instance : Gen AvxWidth := ⟨pick #[.W128, .W256]⟩
+instance : Gen RegMm := ⟨pick #[.mm0, .mm1, .mm2, .mm3, .mm4, .mm5, .mm6, .mm7,
+  .mm8, .mm9, .mm10, .mm11, .mm12, .mm13, .mm14, .mm15]⟩
 instance : Gen Reg64 := ⟨gen_ctors% Reg64⟩
 instance : Gen CondCode := ⟨gen_ctors% CondCode⟩
+instance : Gen FmaKind := ⟨gen_ctors% FmaKind⟩
+instance : Gen FmaOrder := ⟨gen_ctors% FmaOrder⟩
+instance : Gen FmaShape := ⟨gen_ctors% FmaShape⟩
 instance : Gen AddrIndex := ⟨gen_ctors% AddrIndex⟩
 
 -- No nop lengths or alignments; other control flow is rejected by `stepDeterministic`.
