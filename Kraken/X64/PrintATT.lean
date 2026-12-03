@@ -126,6 +126,14 @@ def operation {w} (aw : Width) (op : Operation w) : String :=
 
 def avxOperation {w} (aw : Width) (op : AvxOperation w) : String :=
   let two (mn : String) {w} (d x : AvxRegOrMem w) := s!"{mn} {avxRm aw x}, {avxRm aw d}"
+  let rmReg (mn : String) {w} (d : AvxReg w) (x : AvxRegOrMem w) := s!"{mn} {avxRm aw x}, {avxReg d}"
+  let vex3 (mn : String) {w} (d a : AvxReg w) (b : AvxRegOrMem w) := s!"{mn} {avxRm aw b}, {avxReg a}, {avxReg d}"
+  let immRmReg (mn : String) {w} (d : AvxReg w) (x : AvxRegOrMem w) (i : ConstExpr) :=
+    s!"{mn} ${const i}, {avxRm aw x}, {avxReg d}"
+  let vexImm3 (mn : String) {w} (d a : AvxReg w) (b : AvxRegOrMem w) (i : ConstExpr) :=
+    s!"{mn} ${const i}, {avxRm aw b}, {avxReg a}, {avxReg d}"
+  let vexBlend (mn : String) {w} (d a : AvxReg w) (b : AvxRegOrMem w) (m : AvxReg w) :=
+    s!"{mn} {avxReg m}, {avxRm aw b}, {avxReg a}, {avxReg d}"
   match op with
   | .movups d x => two "movups" d x
   | .vmovups d x => two "vmovups" d x
@@ -153,6 +161,69 @@ def avxOperation {w} (aw : Width) (op : AvxOperation w) : String :=
   | .vprord d x i => s!"vprord ${const i}, {avxRm aw x}, {avxRm aw d}"
   | .vpsrld d x i => s!"vpsrld ${const i}, {avxRm aw x}, {avxRm aw d}"
   | .vpternlogd d b c i => s!"vpternlogd ${const i}, {avxRm aw c}, {avxRm aw b}, {avxRm aw d}"
+  -- Saturating packs
+  | .packsswb d x => rmReg "packsswb" d x
+  | .packssdw d x => rmReg "packssdw" d x
+  | .packuswb d x => rmReg "packuswb" d x
+  | .packusdw d x => rmReg "packusdw" d x
+  | .vpacksswb d a b => vex3 "vpacksswb" d a b
+  | .vpackssdw d a b => vex3 "vpackssdw" d a b
+  | .vpackuswb d a b => vex3 "vpackuswb" d a b
+  | .vpackusdw d a b => vex3 "vpackusdw" d a b
+  -- Unpacks
+  | .punpcklbw d x => rmReg "punpcklbw" d x
+  | .punpcklwd d x => rmReg "punpcklwd" d x
+  | .punpckldq d x => rmReg "punpckldq" d x
+  | .punpcklqdq d x => rmReg "punpcklqdq" d x
+  | .punpckhbw d x => rmReg "punpckhbw" d x
+  | .punpckhwd d x => rmReg "punpckhwd" d x
+  | .punpckhdq d x => rmReg "punpckhdq" d x
+  | .punpckhqdq d x => rmReg "punpckhqdq" d x
+  | .unpcklps d x => rmReg "unpcklps" d x
+  | .unpckhps d x => rmReg "unpckhps" d x
+  | .unpcklpd d x => rmReg "unpcklpd" d x
+  | .unpckhpd d x => rmReg "unpckhpd" d x
+  | .vpunpcklbw d a b => vex3 "vpunpcklbw" d a b
+  | .vpunpcklwd d a b => vex3 "vpunpcklwd" d a b
+  | .vpunpckhbw d a b => vex3 "vpunpckhbw" d a b
+  | .vpunpckhwd d a b => vex3 "vpunpckhwd" d a b
+  | .vunpcklps d a b => vex3 "vunpcklps" d a b
+  | .vunpckhps d a b => vex3 "vunpckhps" d a b
+  | .vunpcklpd d a b => vex3 "vunpcklpd" d a b
+  | .vunpckhpd d a b => vex3 "vunpckhpd" d a b
+  -- Shuffles, dups, and 64-bit moves
+  | .pshufhw d x i => immRmReg "pshufhw" d x i
+  | .pshuflw d x i => immRmReg "pshuflw" d x i
+  | .vpshufhw d x i => immRmReg "vpshufhw" d x i
+  | .vpshuflw d x i => immRmReg "vpshuflw" d x i
+  | .shufps d x i => immRmReg "shufps" d x i
+  | .shufpd d x i => immRmReg "shufpd" d x i
+  | .vshufpd d a b i => vexImm3 "vshufpd" d a b i
+  | .movlhps d x => s!"movlhps {avxReg x}, {avxReg d}"
+  | .movhlps d x => s!"movhlps {avxReg x}, {avxReg d}"
+  | .vmovlhps d a b => s!"vmovlhps {avxReg b}, {avxReg a}, {avxReg d}"
+  | .vmovhlps d a b => s!"vmovhlps {avxReg b}, {avxReg a}, {avxReg d}"
+  | .movshdup d x => rmReg "movshdup" d x
+  | .movsldup d x => rmReg "movsldup" d x
+  | .movddup d x => rmReg "movddup" d x
+  | .vmovshdup d x => rmReg "vmovshdup" d x
+  | .vmovsldup d x => rmReg "vmovsldup" d x
+  | .vmovddup d x => rmReg "vmovddup" d x
+  | .insertps d x i => immRmReg "insertps" d x i
+  | .vinsertps d a b i => vexImm3 "vinsertps" d a b i
+  -- Immediate blends
+  | .blendps d x i => immRmReg "blendps" d x i
+  | .blendpd d x i => immRmReg "blendpd" d x i
+  | .vblendps d a b i => vexImm3 "vblendps" d a b i
+  | .vblendpd d a b i => vexImm3 "vblendpd" d a b i
+  | .vpblendd d a b i => vexImm3 "vpblendd" d a b i
+  -- Variable blends
+  | .pblendvb d x => s!"pblendvb %xmm0, {avxRm aw x}, {avxReg d}"
+  | .blendvps d x => s!"blendvps %xmm0, {avxRm aw x}, {avxReg d}"
+  | .blendvpd d x => s!"blendvpd %xmm0, {avxRm aw x}, {avxReg d}"
+  | .vpblendvb d a b m => vexBlend "vpblendvb" d a b m
+  | .vblendvps d a b m => vexBlend "vblendvps" d a b m
+  | .vblendvpd d a b m => vexBlend "vblendvpd" d a b m
 
 def instr : Instr → String
   | .regular aw _ op => operation aw op

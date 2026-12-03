@@ -103,6 +103,11 @@ def AvxRegOrMem.toStr {w} (rm : AvxRegOrMem w) (addr_w : Width := .W64) : String
     | .W128 => "XMMWORD PTR " ++ a.toStr addr_w
 instance {w} : ToString (AvxRegOrMem w) where toString rm := rm.toStr
 
+def AvxRegOrMem.toStrSized {w} (ptr : String) (rm : AvxRegOrMem w) (addr_w : Width := .W64) : String :=
+  match rm with
+  | .avx r => ToString.toString r
+  | .mem a => ptr ++ " " ++ a.toStr addr_w
+
 def Operand.toStr {w} (op : Operand w) (addr_w : Width := .W64) : String := match op with
   | .regOrMem rm => rm.toStr addr_w
   | .imm (.int64 i) => toString i
@@ -222,6 +227,71 @@ def AvxOperation.toStr {w} (op : AvxOperation w) (addr_w : Width := .W64) : Stri
   | .vprord dst src imm => s!"vprord {dst.toStr addr_w}, {src.toStr addr_w}, {imm}"
   | .vpsrld dst src imm => s!"vpsrld {dst.toStr addr_w}, {src.toStr addr_w}, {imm}"
   | .vpternlogd dst b c imm => s!"vpternlogd {dst.toStr addr_w}, {b.toStr addr_w}, {c.toStr addr_w}, {imm}"
+  -- Saturating packs
+  | .packsswb dst src => s!"packsswb {dst}, {src.toStr addr_w}"
+  | .packssdw dst src => s!"packssdw {dst}, {src.toStr addr_w}"
+  | .packuswb dst src => s!"packuswb {dst}, {src.toStr addr_w}"
+  | .packusdw dst src => s!"packusdw {dst}, {src.toStr addr_w}"
+  | .vpacksswb dst a b => s!"vpacksswb {dst}, {a}, {b.toStr addr_w}"
+  | .vpackssdw dst a b => s!"vpackssdw {dst}, {a}, {b.toStr addr_w}"
+  | .vpackuswb dst a b => s!"vpackuswb {dst}, {a}, {b.toStr addr_w}"
+  | .vpackusdw dst a b => s!"vpackusdw {dst}, {a}, {b.toStr addr_w}"
+  -- Unpacks
+  | .punpcklbw dst src => s!"punpcklbw {dst}, {src.toStr addr_w}"
+  | .punpcklwd dst src => s!"punpcklwd {dst}, {src.toStr addr_w}"
+  | .punpckldq dst src => s!"punpckldq {dst}, {src.toStr addr_w}"
+  | .punpcklqdq dst src => s!"punpcklqdq {dst}, {src.toStr addr_w}"
+  | .punpckhbw dst src => s!"punpckhbw {dst}, {src.toStr addr_w}"
+  | .punpckhwd dst src => s!"punpckhwd {dst}, {src.toStr addr_w}"
+  | .punpckhdq dst src => s!"punpckhdq {dst}, {src.toStr addr_w}"
+  | .punpckhqdq dst src => s!"punpckhqdq {dst}, {src.toStr addr_w}"
+  | .unpcklps dst src => s!"unpcklps {dst}, {src.toStr addr_w}"
+  | .unpckhps dst src => s!"unpckhps {dst}, {src.toStr addr_w}"
+  | .unpcklpd dst src => s!"unpcklpd {dst}, {src.toStr addr_w}"
+  | .unpckhpd dst src => s!"unpckhpd {dst}, {src.toStr addr_w}"
+  | .vpunpcklbw dst a b => s!"vpunpcklbw {dst}, {a}, {b.toStr addr_w}"
+  | .vpunpcklwd dst a b => s!"vpunpcklwd {dst}, {a}, {b.toStr addr_w}"
+  | .vpunpckhbw dst a b => s!"vpunpckhbw {dst}, {a}, {b.toStr addr_w}"
+  | .vpunpckhwd dst a b => s!"vpunpckhwd {dst}, {a}, {b.toStr addr_w}"
+  | .vunpcklps dst a b => s!"vunpcklps {dst}, {a}, {b.toStr addr_w}"
+  | .vunpckhps dst a b => s!"vunpckhps {dst}, {a}, {b.toStr addr_w}"
+  | .vunpcklpd dst a b => s!"vunpcklpd {dst}, {a}, {b.toStr addr_w}"
+  | .vunpckhpd dst a b => s!"vunpckhpd {dst}, {a}, {b.toStr addr_w}"
+  -- Shuffles, dups, and 64-bit moves
+  | .pshufhw dst src imm => s!"pshufhw {dst}, {src.toStr addr_w}, {imm}"
+  | .pshuflw dst src imm => s!"pshuflw {dst}, {src.toStr addr_w}, {imm}"
+  | .vpshufhw dst src imm => s!"vpshufhw {dst}, {src.toStr addr_w}, {imm}"
+  | .vpshuflw dst src imm => s!"vpshuflw {dst}, {src.toStr addr_w}, {imm}"
+  | .shufps dst src imm => s!"shufps {dst}, {src.toStr addr_w}, {imm}"
+  | .shufpd dst src imm => s!"shufpd {dst}, {src.toStr addr_w}, {imm}"
+  | .vshufpd dst a b imm => s!"vshufpd {dst}, {a}, {b.toStr addr_w}, {imm}"
+  | .movlhps dst src => s!"movlhps {dst}, {src}"
+  | .movhlps dst src => s!"movhlps {dst}, {src}"
+  | .vmovlhps dst a b => s!"vmovlhps {dst}, {a}, {b}"
+  | .vmovhlps dst a b => s!"vmovhlps {dst}, {a}, {b}"
+  | .movshdup dst src => s!"movshdup {dst}, {src.toStr addr_w}"
+  | .movsldup dst src => s!"movsldup {dst}, {src.toStr addr_w}"
+  | .movddup dst src => s!"movddup {dst}, {src.toStrSized "QWORD PTR" addr_w}"
+  | .vmovshdup dst src => s!"vmovshdup {dst}, {src.toStr addr_w}"
+  | .vmovsldup dst src => s!"vmovsldup {dst}, {src.toStr addr_w}"
+  | .vmovddup dst src =>
+    let srcStr := if w == .W128 then src.toStrSized "QWORD PTR" addr_w else src.toStr addr_w
+    s!"vmovddup {dst}, {srcStr}"
+  | .insertps dst src imm => s!"insertps {dst}, {src.toStrSized "DWORD PTR" addr_w}, {imm}"
+  | .vinsertps dst a b imm => s!"vinsertps {dst}, {a}, {b.toStrSized "DWORD PTR" addr_w}, {imm}"
+  -- Immediate blends
+  | .blendps dst src imm => s!"blendps {dst}, {src.toStr addr_w}, {imm}"
+  | .blendpd dst src imm => s!"blendpd {dst}, {src.toStr addr_w}, {imm}"
+  | .vblendps dst a b imm => s!"vblendps {dst}, {a}, {b.toStr addr_w}, {imm}"
+  | .vblendpd dst a b imm => s!"vblendpd {dst}, {a}, {b.toStr addr_w}, {imm}"
+  | .vpblendd dst a b imm => s!"vpblendd {dst}, {a}, {b.toStr addr_w}, {imm}"
+  -- Variable blends
+  | .pblendvb dst src => s!"pblendvb {dst}, {src.toStr addr_w}, xmm0"
+  | .blendvps dst src => s!"blendvps {dst}, {src.toStr addr_w}, xmm0"
+  | .blendvpd dst src => s!"blendvpd {dst}, {src.toStr addr_w}, xmm0"
+  | .vpblendvb dst a b m => s!"vpblendvb {dst}, {a}, {b.toStr addr_w}, {m}"
+  | .vblendvps dst a b m => s!"vblendvps {dst}, {a}, {b.toStr addr_w}, {m}"
+  | .vblendvpd dst a b m => s!"vblendvpd {dst}, {a}, {b.toStr addr_w}, {m}"
 instance {w} : ToString (Operation w) where toString op := op.toStr
 
 instance : ToString Instr where

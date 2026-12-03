@@ -1016,6 +1016,225 @@ info: ⸨prog|
 #guard_msgs in
 #check (⸨dir| addq $1, %rax ⸩ :: rest)
 
+run_meta do
+  assert! ← [
+    ⸨prog|
+packsswb %xmm1, %xmm0
+packssdw (%rsp), %xmm1
+packuswb %xmm2, %xmm3
+packusdw (%rax), %xmm4
+vpacksswb %ymm2, %ymm1, %ymm0
+vpackssdw (%rsp), %xmm1, %xmm0
+vpackuswb %xmm3, %xmm2, %xmm1
+vpackusdw 32(%rsp), %ymm4, %ymm5
+⸩,
+    ⸨prog|
+punpcklbw %xmm1, %xmm0
+punpcklwd (%rsp), %xmm1
+punpckldq %xmm2, %xmm3
+punpcklqdq (%rax), %xmm4
+punpckhbw %xmm5, %xmm6
+punpckhwd (%rsp), %xmm7
+punpckhdq %xmm8, %xmm9
+punpckhqdq (%rax), %xmm10
+unpcklps %xmm1, %xmm2
+unpckhps (%rsp), %xmm3
+unpcklpd %xmm4, %xmm5
+unpckhpd (%rax), %xmm6
+vpunpcklbw %ymm2, %ymm1, %ymm0
+vpunpcklwd (%rsp), %xmm1, %xmm0
+vpunpckhbw %ymm3, %ymm2, %ymm1
+vpunpckhwd 16(%rsp), %ymm4, %ymm5
+vunpcklps %ymm2, %ymm1, %ymm0
+vunpckhps (%rsp), %xmm1, %xmm0
+vunpcklpd %ymm3, %ymm2, %ymm1
+vunpckhpd (%rax), %ymm4, %ymm5
+⸩,
+    ⸨prog|
+pshufhw $0x1b, %xmm1, %xmm0
+pshuflw $0xb1, (%rsp), %xmm2
+vpshufhw $0xe4, %ymm1, %ymm0
+vpshuflw $0x4e, (%rsp), %ymm2
+shufps $0x93, %xmm1, %xmm0
+shufpd $0x01, (%rsp), %xmm2
+vshufpd $0x09, %ymm2, %ymm1, %ymm0
+movlhps %xmm1, %xmm0
+movhlps %xmm2, %xmm3
+vmovlhps %xmm2, %xmm1, %xmm0
+vmovhlps %xmm3, %xmm2, %xmm1
+movshdup (%rsp), %xmm0
+movsldup %xmm1, %xmm2
+movddup 8(%rsp), %xmm3
+vmovshdup %ymm1, %ymm0
+vmovsldup (%rsp), %ymm2
+vmovddup 8(%rsp), %xmm3
+vmovddup (%rsp), %ymm4
+insertps $0xd4, %xmm1, %xmm0
+insertps $0xe1, 4(%rsp), %xmm2
+vinsertps $0x92, %xmm2, %xmm1, %xmm0
+vinsertps $0xb0, 4(%rsp), %xmm1, %xmm3
+⸩,
+    ⸨prog|
+blendps $0x05, %xmm1, %xmm0
+blendpd $0x02, (%rsp), %xmm2
+vblendps $0xa5, %ymm2, %ymm1, %ymm0
+vblendpd $0x09, (%rsp), %ymm1, %ymm2
+vpblendd $0xc3, %ymm2, %ymm1, %ymm0
+pblendvb %xmm0, %xmm2, %xmm1
+pblendvb (%rsp), %xmm3
+pblendvb %xmm0, %xmm4
+blendvps %xmm0, %xmm2, %xmm1
+blendvps (%rsp), %xmm3
+blendvpd %xmm0, %xmm2, %xmm1
+blendvpd (%rsp), %xmm3
+vpblendvb %ymm4, %ymm3, %ymm2, %ymm1
+vblendvps %ymm4, (%rsp), %ymm2, %ymm1
+vblendvpd %ymm4, %ymm3, %ymm2, %ymm1
+⸩
+  ].allM agreesWithCombinatorParser
+
+/-- error: the implicit operand of pblendvb is %xmm0 -/
+#guard_msgs in
+#check ⸨prog| pblendvb %xmm1, %xmm2, %xmm3 ⸩
+
+/-- error: the implicit operand of blendvps is %xmm0 -/
+#guard_msgs in
+#check ⸨prog| blendvps %xmm1, %xmm2, %xmm3 ⸩
+
+/-- error: the implicit operand of blendvpd is %xmm0 -/
+#guard_msgs in
+#check ⸨prog| blendvpd %xmm1, %xmm2, %xmm3 ⸩
+
+/--
+info: ⸨prog|
+  packsswb %xmm1, %xmm0
+  packssdw (%rsp), %xmm1
+  packuswb %xmm2, %xmm3
+  packusdw (%rax), %xmm4
+  vpacksswb %ymm2, %ymm1, %ymm0
+  vpackssdw (%rsp), %xmm1, %xmm0
+  vpackuswb %xmm3, %xmm2, %xmm1
+  vpackusdw 32(%rsp), %ymm4, %ymm5
+  punpcklbw %xmm1, %xmm0
+  punpcklwd (%rsp), %xmm1
+  punpckldq %xmm2, %xmm3
+  punpcklqdq (%rax), %xmm4
+  punpckhbw %xmm5, %xmm6
+  punpckhwd (%rsp), %xmm7
+  punpckhdq %xmm8, %xmm9
+  punpckhqdq (%rax), %xmm10
+  unpcklps %xmm1, %xmm2
+  unpckhps (%rsp), %xmm3
+  unpcklpd %xmm4, %xmm5
+  unpckhpd (%rax), %xmm6
+  vpunpcklbw %ymm2, %ymm1, %ymm0
+  vpunpcklwd (%rsp), %xmm1, %xmm0
+  vpunpckhbw %ymm3, %ymm2, %ymm1
+  vpunpckhwd 16(%rsp), %ymm4, %ymm5
+  vunpcklps %ymm2, %ymm1, %ymm0
+  vunpckhps (%rsp), %xmm1, %xmm0
+  vunpcklpd %ymm3, %ymm2, %ymm1
+  vunpckhpd (%rax), %ymm4, %ymm5⸩ : List _root_.Directive
+-/
+#guard_msgs in
+#check ⸨prog|
+  packsswb %xmm1, %xmm0
+  packssdw (%rsp), %xmm1
+  packuswb %xmm2, %xmm3
+  packusdw (%rax), %xmm4
+  vpacksswb %ymm2, %ymm1, %ymm0
+  vpackssdw (%rsp), %xmm1, %xmm0
+  vpackuswb %xmm3, %xmm2, %xmm1
+  vpackusdw 32(%rsp), %ymm4, %ymm5
+  punpcklbw %xmm1, %xmm0
+  punpcklwd (%rsp), %xmm1
+  punpckldq %xmm2, %xmm3
+  punpcklqdq (%rax), %xmm4
+  punpckhbw %xmm5, %xmm6
+  punpckhwd (%rsp), %xmm7
+  punpckhdq %xmm8, %xmm9
+  punpckhqdq (%rax), %xmm10
+  unpcklps %xmm1, %xmm2
+  unpckhps (%rsp), %xmm3
+  unpcklpd %xmm4, %xmm5
+  unpckhpd (%rax), %xmm6
+  vpunpcklbw %ymm2, %ymm1, %ymm0
+  vpunpcklwd (%rsp), %xmm1, %xmm0
+  vpunpckhbw %ymm3, %ymm2, %ymm1
+  vpunpckhwd 16(%rsp), %ymm4, %ymm5
+  vunpcklps %ymm2, %ymm1, %ymm0
+  vunpckhps (%rsp), %xmm1, %xmm0
+  vunpcklpd %ymm3, %ymm2, %ymm1
+  vunpckhpd (%rax), %ymm4, %ymm5
+⸩
+
+/--
+info: ⸨prog|
+  pshufhw $27, %xmm1, %xmm0
+  pshuflw $177, (%rsp), %xmm2
+  vpshufhw $228, %ymm1, %ymm0
+  vpshuflw $78, (%rsp), %ymm2
+  shufps $147, %xmm1, %xmm0
+  shufpd $1, (%rsp), %xmm2
+  vshufpd $9, %ymm2, %ymm1, %ymm0
+  movlhps %xmm1, %xmm0
+  movhlps %xmm2, %xmm3
+  vmovlhps %xmm2, %xmm1, %xmm0
+  vmovhlps %xmm3, %xmm2, %xmm1
+  movshdup (%rsp), %xmm0
+  movsldup %xmm1, %xmm2
+  movddup 8(%rsp), %xmm3
+  vmovshdup %ymm1, %ymm0
+  vmovsldup (%rsp), %ymm2
+  vmovddup 8(%rsp), %xmm3
+  insertps $212, %xmm1, %xmm0
+  vinsertps $146, 4(%rsp), %xmm1, %xmm3
+  blendps $5, %xmm1, %xmm0
+  blendpd $2, (%rsp), %xmm2
+  vblendps $165, %ymm2, %ymm1, %ymm0
+  vblendpd $9, (%rsp), %ymm1, %ymm2
+  vpblendd $195, %ymm2, %ymm1, %ymm0
+  pblendvb %xmm0, %xmm2, %xmm1
+  blendvps %xmm0, (%rsp), %xmm3
+  blendvpd %xmm0, %xmm2, %xmm1
+  vpblendvb %ymm4, %ymm3, %ymm2, %ymm1
+  vblendvps %ymm4, (%rsp), %ymm2, %ymm1
+  vblendvpd %ymm4, %ymm3, %ymm2, %ymm1⸩ : List _root_.Directive
+-/
+#guard_msgs in
+#check ⸨prog|
+  pshufhw $0x1b, %xmm1, %xmm0
+  pshuflw $0xb1, (%rsp), %xmm2
+  vpshufhw $0xe4, %ymm1, %ymm0
+  vpshuflw $0x4e, (%rsp), %ymm2
+  shufps $0x93, %xmm1, %xmm0
+  shufpd $0x01, (%rsp), %xmm2
+  vshufpd $0x09, %ymm2, %ymm1, %ymm0
+  movlhps %xmm1, %xmm0
+  movhlps %xmm2, %xmm3
+  vmovlhps %xmm2, %xmm1, %xmm0
+  vmovhlps %xmm3, %xmm2, %xmm1
+  movshdup (%rsp), %xmm0
+  movsldup %xmm1, %xmm2
+  movddup 8(%rsp), %xmm3
+  vmovshdup %ymm1, %ymm0
+  vmovsldup (%rsp), %ymm2
+  vmovddup 8(%rsp), %xmm3
+  insertps $0xd4, %xmm1, %xmm0
+  vinsertps $0x92, 4(%rsp), %xmm1, %xmm3
+  blendps $0x05, %xmm1, %xmm0
+  blendpd $0x02, (%rsp), %xmm2
+  vblendps $0xa5, %ymm2, %ymm1, %ymm0
+  vblendpd $0x09, (%rsp), %ymm1, %ymm2
+  vpblendd $0xc3, %ymm2, %ymm1, %ymm0
+  pblendvb %xmm2, %xmm1
+  blendvps (%rsp), %xmm3
+  blendvpd %xmm0, %xmm2, %xmm1
+  vpblendvb %ymm4, %ymm3, %ymm2, %ymm1
+  vblendvps %ymm4, (%rsp), %ymm2, %ymm1
+  vblendvpd %ymm4, %ymm3, %ymm2, %ymm1
+⸩
+
 end sse_and_vex
 
 end Tests

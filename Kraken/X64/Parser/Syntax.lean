@@ -357,6 +357,88 @@ syntax &"vmovd" : x64_vmov_gp_op
 /-- Move quadword between XMM and 64-bit GPR/memory or XMM (zeroing upper bits). -/
 syntax &"vmovq" : x64_vmov_gp_op
 
+/-- SSE/AVX 2-operand vector mnemonics taking `(src : x64_avx_operand, dst : x64_avx_reg)`. -/
+declare_syntax_cat x64_avx_rm_reg_op (behavior := both)
+syntax &"packsswb" : x64_avx_rm_reg_op
+syntax &"packssdw" : x64_avx_rm_reg_op
+syntax &"packuswb" : x64_avx_rm_reg_op
+syntax &"packusdw" : x64_avx_rm_reg_op
+syntax &"punpcklbw" : x64_avx_rm_reg_op
+syntax &"punpcklwd" : x64_avx_rm_reg_op
+syntax &"punpckldq" : x64_avx_rm_reg_op
+syntax &"punpcklqdq" : x64_avx_rm_reg_op
+syntax &"punpckhbw" : x64_avx_rm_reg_op
+syntax &"punpckhwd" : x64_avx_rm_reg_op
+syntax &"punpckhdq" : x64_avx_rm_reg_op
+syntax &"punpckhqdq" : x64_avx_rm_reg_op
+syntax &"unpcklps" : x64_avx_rm_reg_op
+syntax &"unpckhps" : x64_avx_rm_reg_op
+syntax &"unpcklpd" : x64_avx_rm_reg_op
+syntax &"unpckhpd" : x64_avx_rm_reg_op
+syntax &"movshdup" : x64_avx_rm_reg_op
+syntax &"movsldup" : x64_avx_rm_reg_op
+syntax &"movddup" : x64_avx_rm_reg_op
+syntax &"vmovshdup" : x64_avx_rm_reg_op
+syntax &"vmovsldup" : x64_avx_rm_reg_op
+syntax &"vmovddup" : x64_avx_rm_reg_op
+
+/-- SSE register-only 2-operand vector mnemonics (`src, dst`). -/
+declare_syntax_cat x64_avx_reg_reg_op (behavior := both)
+syntax &"movlhps" : x64_avx_reg_reg_op
+syntax &"movhlps" : x64_avx_reg_reg_op
+
+/-- VEX 3-operand vector mnemonics (`src2, src1, dst`). -/
+declare_syntax_cat x64_vex_3op (behavior := both)
+syntax &"vpacksswb" : x64_vex_3op
+syntax &"vpackssdw" : x64_vex_3op
+syntax &"vpackuswb" : x64_vex_3op
+syntax &"vpackusdw" : x64_vex_3op
+syntax &"vpunpcklbw" : x64_vex_3op
+syntax &"vpunpcklwd" : x64_vex_3op
+syntax &"vpunpckhbw" : x64_vex_3op
+syntax &"vpunpckhwd" : x64_vex_3op
+syntax &"vunpcklps" : x64_vex_3op
+syntax &"vunpckhps" : x64_vex_3op
+syntax &"vunpcklpd" : x64_vex_3op
+syntax &"vunpckhpd" : x64_vex_3op
+
+/-- VEX register-only 3-operand vector mnemonics (`src2, src1, dst`). -/
+declare_syntax_cat x64_vex_reg3_op (behavior := both)
+syntax &"vmovlhps" : x64_vex_reg3_op
+syntax &"vmovhlps" : x64_vex_reg3_op
+
+/-- SSE/AVX 2-operand + imm8 vector mnemonics (`$imm, src, dst`). -/
+declare_syntax_cat x64_avx_imm_rm_reg_op (behavior := both)
+syntax &"pshufhw" : x64_avx_imm_rm_reg_op
+syntax &"pshuflw" : x64_avx_imm_rm_reg_op
+syntax &"vpshufhw" : x64_avx_imm_rm_reg_op
+syntax &"vpshuflw" : x64_avx_imm_rm_reg_op
+syntax &"shufps" : x64_avx_imm_rm_reg_op
+syntax &"shufpd" : x64_avx_imm_rm_reg_op
+syntax &"insertps" : x64_avx_imm_rm_reg_op
+syntax &"blendps" : x64_avx_imm_rm_reg_op
+syntax &"blendpd" : x64_avx_imm_rm_reg_op
+
+/-- VEX 3-operand + imm8 vector mnemonics (`$imm, src2, src1, dst`). -/
+declare_syntax_cat x64_vex_imm_3op (behavior := both)
+syntax &"vshufpd" : x64_vex_imm_3op
+syntax &"vinsertps" : x64_vex_imm_3op
+syntax &"vblendps" : x64_vex_imm_3op
+syntax &"vblendpd" : x64_vex_imm_3op
+syntax &"vpblendd" : x64_vex_imm_3op
+
+/-- SSE variable-blend mnemonics with implicit `%xmm0` mask. -/
+declare_syntax_cat x64_avx_blendv_op (behavior := both)
+syntax &"pblendvb" : x64_avx_blendv_op
+syntax &"blendvps" : x64_avx_blendv_op
+syntax &"blendvpd" : x64_avx_blendv_op
+
+/-- VEX 4-operand variable-blend mnemonics (`mask, src2, src1, dst`). -/
+declare_syntax_cat x64_vex_blendv_op (behavior := both)
+syntax &"vpblendvb" : x64_vex_blendv_op
+syntax &"vblendvps" : x64_vex_blendv_op
+syntax &"vblendvpd" : x64_vex_blendv_op
+
 /-- Shift and rotate mnemonics (1- or 2-operand forms). -/
 declare_syntax_cat x64_shift_op (behavior := both)
 /-- Shift logical left. -/
@@ -442,6 +524,15 @@ syntax withPosition(&"sha256rnds2" ppSpace lineEq x64_avx_reg ", "  x64_avx_oper
 syntax withPosition(&"vpaddd" ppSpace lineEq x64_avx_operand ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
 syntax withPosition(x64_avx_imm_op ppSpace lineEq x64_imm ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
 syntax withPosition(&"vpternlogd" ppSpace lineEq x64_imm ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand ", " lineEq x64_avx_operand) : x64_instr
+syntax withPosition(x64_avx_rm_reg_op ppSpace lineEq x64_avx_operand ", " lineEq x64_avx_reg) : x64_instr
+syntax withPosition(x64_avx_reg_reg_op ppSpace lineEq x64_avx_reg ", " lineEq x64_avx_reg) : x64_instr
+syntax withPosition(x64_vex_3op ppSpace lineEq x64_avx_operand ", " lineEq x64_avx_reg ", " lineEq x64_avx_reg) : x64_instr
+syntax withPosition(x64_vex_reg3_op ppSpace lineEq x64_avx_reg ", " lineEq x64_avx_reg ", " lineEq x64_avx_reg) : x64_instr
+syntax withPosition(x64_avx_imm_rm_reg_op ppSpace lineEq x64_imm ", " lineEq x64_avx_operand ", " lineEq x64_avx_reg) : x64_instr
+syntax withPosition(x64_vex_imm_3op ppSpace lineEq x64_imm ", " lineEq x64_avx_operand ", " lineEq x64_avx_reg ", " lineEq x64_avx_reg) : x64_instr
+syntax withPosition(x64_avx_blendv_op ppSpace lineEq x64_avx_operand ", " lineEq x64_avx_reg) : x64_instr
+syntax withPosition(x64_avx_blendv_op ppSpace lineEq x64_avx_reg ", " lineEq x64_avx_operand ", " lineEq x64_avx_reg) : x64_instr
+syntax withPosition(x64_vex_blendv_op ppSpace lineEq x64_avx_reg ", " lineEq x64_avx_operand ", " lineEq x64_avx_reg ", " lineEq x64_avx_reg) : x64_instr
 syntax (priority := low) withPosition(x64_vmov_gp_op ppSpace lineEq x64_avx_reg ", " lineEq x64_avx_reg) : x64_instr
 syntax withPosition(x64_vmov_gp_op ppSpace lineEq x64_avx_reg ", " lineEq x64_operand) : x64_instr
 syntax withPosition(x64_vmov_gp_op ppSpace lineEq x64_operand ", " lineEq x64_avx_reg) : x64_instr

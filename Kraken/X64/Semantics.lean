@@ -304,6 +304,73 @@ end Sha256
 def BitVec.mapLanes {w : Nat} (c : Nat) (f : BitVec c → BitVec c) (a : BitVec w) : BitVec w :=
   BitVec.ofLanes w c fun i => f (a.lane c i)
 
+/-- `v` saturated to signed `k`-bit range. -/
+def BitVec.satSigned (k : Nat) (v : Int) : BitVec k :=
+  .ofInt k (max (-(2 ^ (k - 1))) (min (2 ^ (k - 1) - 1) v))
+
+/-- `v` saturated to unsigned `k`-bit range. -/
+def BitVec.satUnsigned (k : Nat) (v : Int) : BitVec k :=
+  .ofInt k (max 0 (min (2 ^ k - 1) v))
+
+/-- Within each 128-bit lane, packs `2 * k`-bit signed elements of `a` (low half) and `b`
+(high half) into `k`-bit elements with `sat`. -/
+def BitVec.packLanes {w : Nat} (k : Nat) (sat : Int → BitVec k) (a b : BitVec w) : BitVec w :=
+  BitVec.packedBinOp 128 (fun a128 b128 =>
+    let half := 128 / (2 * k)
+    BitVec.ofLanes 128 k fun i =>
+      if i < half then sat (a128.lane (2 * k) i).toInt
+      else sat (b128.lane (2 * k) (i - half)).toInt) a b
+
+/-- Within each 128-bit lane, interleaves the low `k`-bit elements of `a` (even) and `b` (odd). -/
+def BitVec.unpackLow {w : Nat} (k : Nat) (a b : BitVec w) : BitVec w :=
+  BitVec.packedBinOp 128 (fun a128 b128 =>
+    BitVec.ofLanes 128 k fun i =>
+      if i % 2 == 0 then a128.lane k (i / 2) else b128.lane k (i / 2)) a b
+
+/-- Within each 128-bit lane, interleaves the high `k`-bit elements of `a` (even) and `b` (odd). -/
+def BitVec.unpackHigh {w : Nat} (k : Nat) (a b : BitVec w) : BitVec w :=
+  BitVec.packedBinOp 128 (fun a128 b128 =>
+    let half := 128 / (2 * k)
+    BitVec.ofLanes 128 k fun i =>
+      if i % 2 == 0 then a128.lane k (half + i / 2) else b128.lane k (half + i / 2)) a b
+
+/-- Within each 128-bit lane, shuffles the low (`low = true`) or high four 16-bit words by `imm`. -/
+def BitVec.shuffleWords {w : Nat} (low : Bool) (a : BitVec w) (imm : BitVec 8) : BitVec w :=
+  BitVec.mapLanes 128 (fun a128 =>
+    BitVec.ofLanes 128 16 fun i =>
+      let shuffled := if low then i < 4 else i >= 4
+      if shuffled then
+        let base := if low then 0 else 4
+        a128.lane 16 (base + (imm.toNat >>> (2 * (i % 4))) % 4)
+      else a128.lane 16 i) a
+
+/-- Within each 128-bit lane, selects low two dwords from `a` and high two from `b` via `imm`. -/
+def BitVec.shufflePs {w : Nat} (a b : BitVec w) (imm : BitVec 8) : BitVec w :=
+  BitVec.packedBinOp 128 (fun a128 b128 =>
+    BitVec.ofLanes 128 32 fun i =>
+      (if i < 2 then a128 else b128).lane 32 ((imm.toNat >>> (2 * i)) % 4)) a b
+
+/-- Within each 128-bit lane `l`, selects even qword from `a` and odd from `b` via `imm[2l+1:2l]`. -/
+def BitVec.shufflePd {w : Nat} (a b : BitVec w) (imm : BitVec 8) : BitVec w :=
+  BitVec.ofLanes w 64 fun i =>
+    (if i % 2 == 0 then a else b).lane 64 (2 * (i / 2) + if imm.getLsbD (i % 8) then 1 else 0)
+
+/-- Inserts `val` into `a` at dword `imm[5:4]` and zeroes any lanes selected by `imm[3:0]`. -/
+def BitVec.insertPs {w : Nat} (a : BitVec w) (val : BitVec 32) (imm : BitVec 8) : BitVec w :=
+  let dstIdx := (imm.toNat >>> 4) &&& 3
+  BitVec.ofLanes w 32 fun i =>
+    if imm.getLsbD i then 0#32
+    else if i == dstIdx then val
+    else a.lane 32 i
+
+/-- `k`-bit lanes from `b` where bit `i mod 8` of `imm` is set, else from `a`. -/
+def BitVec.blendLanes {w : Nat} (k : Nat) (a b : BitVec w) (imm : BitVec 8) : BitVec w :=
+  BitVec.ofLanes w k fun i => if imm.getLsbD (i % 8) then b.lane k i else a.lane k i
+
+/-- `k`-bit lanes from `b` where the MSB of `mask`'s lane is set, else from `a`. -/
+def BitVec.blendVar {w : Nat} (k : Nat) (a b mask : BitVec w) : BitVec w :=
+  BitVec.ofLanes w k fun i => if (mask.lane k i).msb then b.lane k i else a.lane k i
+
 /-- Any bitwise function of three vectors, given by its truth table.
 
 Bit `4x + 2y + z` of `imm` is the output for input bits `x` of `a`, `y` of `b`, and `z` of `c`. -/
@@ -950,6 +1017,27 @@ set_option maxHeartbeats 1000000
 def AvxOperation.interp [address_size : AddressSize]
   {w} (i : AvxOperation w) (p : Std.Rco Int64) (s : MachineData)
   (next : MachineData → Effects) : Effects :=
+  let legacyBin (dst : AvxReg w) (src : AvxRegOrMem w) (f : w.type → w.type → w.type) :=
+    src.interp s p (checkAlign := true) (fun b s => next (s.setAvxLegacyReg dst (f (s.zmms.get dst) b)))
+  let vexBin (dst src1 : AvxReg w) (src2 : AvxRegOrMem w) (f : w.type → w.type → w.type) :=
+    src2.interp s p (fun b s => next (s.setAvxReg dst (f (s.zmms.get src1) b)))
+  let legacyBinImm (dst : AvxReg w) (src : AvxRegOrMem w) (imm : ConstExpr)
+      (f : w.type → w.type → BitVec 8 → w.type) :=
+    src.interp s p (checkAlign := true) (fun b s =>
+    imm.interp p (fun imm =>
+      next (s.setAvxLegacyReg dst (f (s.zmms.get dst) b (imm.toBitVec.take 8)))))
+  let vexBinImm (dst src1 : AvxReg w) (src2 : AvxRegOrMem w) (imm : ConstExpr)
+      (f : w.type → w.type → BitVec 8 → w.type) :=
+    src2.interp s p (fun b s =>
+    imm.interp p (fun imm =>
+      next (s.setAvxReg dst (f (s.zmms.get src1) b (imm.toBitVec.take 8)))))
+  let legacyBlendv (k : Nat) (dst : AvxReg w) (src : AvxRegOrMem w) :=
+    src.interp s p (checkAlign := true) (fun b s =>
+      let mask := (s.zmms.get (AvxReg.xmm .mm0)).setWidth w.bits
+      next (s.setAvxLegacyReg dst (BitVec.blendVar k (s.zmms.get dst) b mask)))
+  let vexBlendv (k : Nat) (dst src1 : AvxReg w) (src2 : AvxRegOrMem w) (mask : AvxReg w) :=
+    src2.interp s p (fun b s =>
+      next (s.setAvxReg dst (BitVec.blendVar k (s.zmms.get src1) b (s.zmms.get mask))))
 match i with
   | .movups dst src => src.interp s p (fun val s => s.setAvxLegacy dst val p next)
   | .vmovups dst src => src.interp s p (fun val s => s.setAvx dst val p next)
@@ -1037,6 +1125,139 @@ match i with
     dst.interp s p (fun a s =>
     imm.interp p (fun imm =>
       s.setAvx dst (BitVec.ternaryLogic a b c (imm.toBitVec.take 8)) p next))))
+  -- Saturating packs
+  | .packsswb dst src => legacyBin dst src (BitVec.packLanes 8 (BitVec.satSigned 8))
+  | .packssdw dst src => legacyBin dst src (BitVec.packLanes 16 (BitVec.satSigned 16))
+  | .packuswb dst src => legacyBin dst src (BitVec.packLanes 8 (BitVec.satUnsigned 8))
+  | .packusdw dst src => legacyBin dst src (BitVec.packLanes 16 (BitVec.satUnsigned 16))
+  | .vpacksswb dst src1 src2 => vexBin dst src1 src2 (BitVec.packLanes 8 (BitVec.satSigned 8))
+  | .vpackssdw dst src1 src2 => vexBin dst src1 src2 (BitVec.packLanes 16 (BitVec.satSigned 16))
+  | .vpackuswb dst src1 src2 => vexBin dst src1 src2 (BitVec.packLanes 8 (BitVec.satUnsigned 8))
+  | .vpackusdw dst src1 src2 => vexBin dst src1 src2 (BitVec.packLanes 16 (BitVec.satUnsigned 16))
+  -- Unpacks
+  | .punpcklbw dst src => legacyBin dst src (BitVec.unpackLow 8)
+  | .punpcklwd dst src => legacyBin dst src (BitVec.unpackLow 16)
+  | .punpckldq dst src | .unpcklps dst src => legacyBin dst src (BitVec.unpackLow 32)
+  | .punpcklqdq dst src | .unpcklpd dst src => legacyBin dst src (BitVec.unpackLow 64)
+  | .punpckhbw dst src => legacyBin dst src (BitVec.unpackHigh 8)
+  | .punpckhwd dst src => legacyBin dst src (BitVec.unpackHigh 16)
+  | .punpckhdq dst src | .unpckhps dst src => legacyBin dst src (BitVec.unpackHigh 32)
+  | .punpckhqdq dst src | .unpckhpd dst src => legacyBin dst src (BitVec.unpackHigh 64)
+  | .vpunpcklbw dst src1 src2 => vexBin dst src1 src2 (BitVec.unpackLow 8)
+  | .vpunpcklwd dst src1 src2 => vexBin dst src1 src2 (BitVec.unpackLow 16)
+  | .vpunpckhbw dst src1 src2 => vexBin dst src1 src2 (BitVec.unpackHigh 8)
+  | .vpunpckhwd dst src1 src2 => vexBin dst src1 src2 (BitVec.unpackHigh 16)
+  | .vunpcklps dst src1 src2 => vexBin dst src1 src2 (BitVec.unpackLow 32)
+  | .vunpckhps dst src1 src2 => vexBin dst src1 src2 (BitVec.unpackHigh 32)
+  | .vunpcklpd dst src1 src2 => vexBin dst src1 src2 (BitVec.unpackLow 64)
+  | .vunpckhpd dst src1 src2 => vexBin dst src1 src2 (BitVec.unpackHigh 64)
+  -- Shuffles, dups, and 64-bit moves
+  | .pshufhw dst src imm =>
+    src.interp s p (checkAlign := true) (fun a s =>
+    imm.interp p (fun imm =>
+      next (s.setAvxLegacyReg dst (BitVec.shuffleWords false a (imm.toBitVec.take 8)))))
+  | .pshuflw dst src imm =>
+    src.interp s p (checkAlign := true) (fun a s =>
+    imm.interp p (fun imm =>
+      next (s.setAvxLegacyReg dst (BitVec.shuffleWords true a (imm.toBitVec.take 8)))))
+  | .vpshufhw dst src imm =>
+    src.interp s p (fun a s =>
+    imm.interp p (fun imm =>
+      next (s.setAvxReg dst (BitVec.shuffleWords false a (imm.toBitVec.take 8)))))
+  | .vpshuflw dst src imm =>
+    src.interp s p (fun a s =>
+    imm.interp p (fun imm =>
+      next (s.setAvxReg dst (BitVec.shuffleWords true a (imm.toBitVec.take 8)))))
+  | .shufps dst src imm => legacyBinImm dst src imm BitVec.shufflePs
+  | .shufpd dst src imm => legacyBinImm dst src imm BitVec.shufflePd
+  | .vshufpd dst src1 src2 imm => vexBinImm dst src1 src2 imm BitVec.shufflePd
+  | .movlhps dst src =>
+    next (s.setAvxLegacyReg dst (BitVec.unpackLow 64 (s.zmms.get dst) (s.zmms.get src)))
+  | .movhlps dst src =>
+    let a := s.zmms.get dst
+    let b := s.zmms.get src
+    next (s.setAvxLegacyReg dst (BitVec.ofLanes w.bits 64 fun i =>
+      if i % 2 == 0 then b.lane 64 (i + 1) else a.lane 64 i))
+  | .vmovlhps dst src1 src2 =>
+    next (s.setAvxReg dst (BitVec.unpackLow 64 (s.zmms.get src1) (s.zmms.get src2)))
+  | .vmovhlps dst src1 src2 =>
+    let a := s.zmms.get src1
+    let b := s.zmms.get src2
+    next (s.setAvxReg dst (BitVec.ofLanes w.bits 64 fun i =>
+      if i % 2 == 0 then b.lane 64 (i + 1) else a.lane 64 i))
+  | .movshdup dst src =>
+    src.interp s p (checkAlign := true) (fun a s =>
+      next (s.setAvxLegacyReg dst (BitVec.ofLanes w.bits 32 fun i => a.lane 32 (i ||| 1))))
+  | .movsldup dst src =>
+    src.interp s p (checkAlign := true) (fun a s =>
+      next (s.setAvxLegacyReg dst (BitVec.ofLanes w.bits 32 fun i => a.lane 32 (i - i % 2))))
+  -- 128-bit movddup/vmovddup load m64 (no alignment check); 256-bit vmovddup loads m256.
+  | .movddup dst src =>
+    match src with
+    | .avx r =>
+      let q := (s.zmms.get r).lane 64 0
+      next (s.setAvxLegacyReg dst (BitVec.ofLanes w.bits 64 fun _ => q))
+    | .mem addr =>
+      addr.interp s.regs p (fun ea =>
+        s.load (ea.zeroExtend _) .W64 (fun q s =>
+          next (s.setAvxLegacyReg dst (BitVec.ofLanes w.bits 64 fun _ => q))))
+  | .vmovshdup dst src =>
+    src.interp s p (fun a s =>
+      next (s.setAvxReg dst (BitVec.ofLanes w.bits 32 fun i => a.lane 32 (i ||| 1))))
+  | .vmovsldup dst src =>
+    src.interp s p (fun a s =>
+      next (s.setAvxReg dst (BitVec.ofLanes w.bits 32 fun i => a.lane 32 (i - i % 2))))
+  | .vmovddup dst src =>
+    if w == .W128 then
+      match src with
+      | .avx r =>
+        let q := (s.zmms.get r).lane 64 0
+        next (s.setAvxReg dst (BitVec.ofLanes w.bits 64 fun _ => q))
+      | .mem addr =>
+        addr.interp s.regs p (fun ea =>
+          s.load (ea.zeroExtend _) .W64 (fun q s =>
+            next (s.setAvxReg dst (BitVec.ofLanes w.bits 64 fun _ => q))))
+    else
+      src.interp s p (fun a s =>
+        next (s.setAvxReg dst (BitVec.ofLanes w.bits 64 fun i => a.lane 64 (i - i % 2))))
+  -- insertps/vinsertps load m32 (no alignment check) and ignore imm[7:6] for memory sources.
+  | .insertps dst src imm =>
+    let run (val : BitVec 32) (imm8 : BitVec 8) (s : MachineData) :=
+      next (s.setAvxLegacyReg dst ((s.zmms.get dst).insertPs val imm8))
+    match src with
+    | .avx r =>
+      imm.interp p (fun imm =>
+        let imm8 := imm.toBitVec.take 8
+        run ((s.zmms.get r).lane 32 ((imm8.toNat >>> 6) &&& 3)) imm8 s)
+    | .mem addr =>
+      addr.interp s.regs p (fun ea =>
+        s.load (ea.zeroExtend _) .W32 (fun val s =>
+          imm.interp p (fun imm => run val (imm.toBitVec.take 8) s)))
+  | .vinsertps dst src1 src2 imm =>
+    let run (val : BitVec 32) (imm8 : BitVec 8) (s : MachineData) :=
+      next (s.setAvxReg dst ((s.zmms.get src1).insertPs val imm8))
+    match src2 with
+    | .avx r =>
+      imm.interp p (fun imm =>
+        let imm8 := imm.toBitVec.take 8
+        run ((s.zmms.get r).lane 32 ((imm8.toNat >>> 6) &&& 3)) imm8 s)
+    | .mem addr =>
+      addr.interp s.regs p (fun ea =>
+        s.load (ea.zeroExtend _) .W32 (fun val s =>
+          imm.interp p (fun imm => run val (imm.toBitVec.take 8) s)))
+  -- Immediate blends
+  | .blendps dst src imm => legacyBinImm dst src imm (BitVec.blendLanes 32)
+  | .blendpd dst src imm => legacyBinImm dst src imm (BitVec.blendLanes 64)
+  | .vblendps dst src1 src2 imm => vexBinImm dst src1 src2 imm (BitVec.blendLanes 32)
+  | .vblendpd dst src1 src2 imm => vexBinImm dst src1 src2 imm (BitVec.blendLanes 64)
+  | .vpblendd dst src1 src2 imm => vexBinImm dst src1 src2 imm (BitVec.blendLanes 32)
+  -- Variable blends
+  | .pblendvb dst src => legacyBlendv 8 dst src
+  | .blendvps dst src => legacyBlendv 32 dst src
+  | .blendvpd dst src => legacyBlendv 64 dst src
+  | .vpblendvb dst src1 src2 mask => vexBlendv 8 dst src1 src2 mask
+  | .vblendvps dst src1 src2 mask => vexBlendv 32 dst src1 src2 mask
+  | .vblendvpd dst src1 src2 mask => vexBlendv 64 dst src1 src2 mask
 
 @[kstep]
 def Instr.interp
