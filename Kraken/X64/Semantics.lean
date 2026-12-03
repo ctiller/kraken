@@ -682,6 +682,74 @@ set_option maxHeartbeats 1000000
     src.interp s p (fun src s =>
     let v := if cc.interp s.status then src else s.regs.get dst
     next (s.setReg dst v))
+  | .xadd dst src =>
+    dst.interp s p (fun b s =>
+    let a := s.regs.get src
+    let v := a + b
+    let status := .from_result v {
+      cf := v.unsigned != a.unsigned + b.unsigned
+      af := (v.take 4).unsigned != (a.take 4).unsigned + (b.take 4).unsigned
+      of := v.signed != a.signed + b.signed }
+    let s := { s with status }
+    match dst with
+    -- Store first: `src` may be part of the address.
+    | .mem _ => s.set dst v p fun s => next (s.setReg src b)
+    -- SDM: `SRC := DEST; DEST := TEMP`, so the sum wins when `dst` and `src` are the same register.
+    | .reg r => next ((s.setReg src b).setReg r v))
+  | .cmpxchg dst src =>
+    let acc := s.regs.get (Reg.low .rax w)
+    dst.interp s p (fun b s =>
+    let v := acc - b
+    let status := .from_result v {
+      cf := v.unsigned != acc.unsigned - b.unsigned
+      af := (v.take 4).unsigned != (acc.take 4).unsigned - (b.take 4).unsigned
+      of := v.signed != acc.signed - b.signed }
+    let s := { s with status }
+    if acc == b then
+      s.set dst (s.regs.get src) p next
+    else
+      let setAcc (s : MachineData) := s.setReg (Reg.low .rax w) b
+      match dst with
+      -- Store first: the accumulator may be part of the address.
+      | .mem _ => s.set dst b p fun s => next (setAcc s)
+      | .reg r =>
+        let s := setAcc s
+        -- SDM pseudocode writes `DEST := TEMP` (zero-extending 32-bit regs), while Intel CPUs
+        -- leave upper 32 bits unchanged; allow either.
+        if w == .W32 then undefined fun (write : Bool) => next (if write then s.setReg r b else s)
+        else next s)
+  | .cmpxchg8b a =>
+    a.interp s.regs p (fun addr =>
+    let addr := addr.zeroExtend 64
+    let pair (hi lo : Reg64) := (s.regs.get (.low hi .W32) ++ s.regs.get (.low lo .W32)).setWidth 64
+    s.load addr .W64 (fun m s =>
+    let eq := m == pair .rdx .rax
+    let s := { s with status.zf := eq }
+    if eq then
+      s.store addr (pair .rcx .rbx) next
+    else
+      s.store addr m fun s =>
+        next ((s.setReg (.low .rax .W32) (m.take 32)).setReg (.low .rdx .W32) ((m.drop 32).setWidth 32))))
+  | .cmpxchg16b a =>
+    a.interp s.regs p (fun addr =>
+    let addr := addr.zeroExtend 64
+    if !isAligned 16 addr then
+      .gp_unaligned addr 16
+    else
+      require_access require_read_access addr 16 (fun _ =>
+      match Mem.loadInt s.dmem addr 16 with
+      | .none => unimplemented "cmpxchg16b nonmem load not supported"
+      | .some i =>
+        let m : BitVec 128 := .ofInt 128 i
+        let lo := m.take 64
+        let hi := (m.drop 64).setWidth 64
+        let eq := lo == s.regs.get64 .rax && hi == s.regs.get64 .rdx
+        let s := { s with status.zf := eq }
+        let newVal : BitVec 128 :=
+          if eq then (s.regs.get64 .rcx ++ s.regs.get64 .rbx).setWidth 128 else m
+        require_access require_write_access addr 16 (fun _ =>
+        let s := { s with dmem := Mem.storeInt s.dmem addr 16 newVal.toInt }
+        next (if eq then s else (s.setReg (.low .rax .W64) lo).setReg (.low .rdx .W64) hi))))
 -- Arithmetic
   | .lea dst src => src.interp s.regs p (fun addr => next (s.setReg dst (addr.zeroExtend _)))
   | .add dst src =>

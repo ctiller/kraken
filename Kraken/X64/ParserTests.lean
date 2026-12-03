@@ -1018,4 +1018,70 @@ info: ⸨prog|
 
 end sse_and_vex
 
+section xadd_cmpxchg
+
+/--
+info: ⸨prog|
+  xaddb %al, %bl
+  xaddw %ax, (%rsp)
+  xaddl %eax, 4(%ebx)
+  xaddq %rax, %rbx
+  cmpxchgb %cl, %dl
+  cmpxchgw %cx, (%rsp)
+  cmpxchgl %ecx, 4(%eax)
+  cmpxchgq %rcx, %rdx
+  cmpxchg8b (%rsp)
+  cmpxchg8b 8(%eax)
+  cmpxchg16b 16(%rsp)
+  cmpxchg16b 16(%eax)⸩ : List _root_.Directive
+-/
+#guard_msgs in
+#check ⸨prog|
+  xadd %al, %bl
+  xaddw %ax, (%rsp)
+  xaddl %eax, 4(%ebx)
+  xadd %rax, %rbx
+  cmpxchg %cl, %dl
+  cmpxchgw %cx, (%rsp)
+  cmpxchgl %ecx, 4(%eax)
+  cmpxchg %rcx, %rdx
+  cmpxchg8b (%rsp)
+  cmpxchg8b 8(%eax)
+  cmpxchg16b 16(%rsp)
+  cmpxchg16b 16(%eax)
+⸩
+
+-- Antiquotations with symbolic width.
+variable {w : Width} (r : Reg w) (rm : RegOrMem w) in
+/--
+info: ⸨prog|
+  xadd %❰r❱, (%rsp)
+  cmpxchg %❰r❱, ❰rm❱⸩ : List _root_.Directive
+-/
+#guard_msgs in
+#check ⸨prog|
+  xadd %❰r❱, (%rsp)
+  cmpxchg %❰r❱, ❰rm❱
+⸩
+
+run_meta do
+  assert! ← [
+    ⸨prog|
+xaddb %al, (%rsp)
+xaddw %ax, %bx
+xaddl %eax, 4(%ebx)
+xaddq %rax, %rbx
+cmpxchgb %bl, (%rsp)
+cmpxchgw %bx, %cx
+cmpxchgl %ebx, 4(%eax)
+cmpxchgq %rbx, %rcx
+cmpxchg8b (%rsp)
+cmpxchg8b 8(%eax)
+cmpxchg16b 16(%rsp)
+cmpxchg16b 16(%eax)
+⸩
+  ].allM agreesWithCombinatorParser
+
+end xadd_cmpxchg
+
 end Tests

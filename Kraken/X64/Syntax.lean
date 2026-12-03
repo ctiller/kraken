@@ -195,6 +195,10 @@ inductive Operation (w : Width)
   | pop  (_ : Dst w)
   | setcc (_ : CondCode) (_ : Dst w) -- {_ : w = .W8}
   | cmovcc (_ : CondCode) (_ : Reg w) (src : RegOrMem w)
+  | xadd (_ : Dst w) (src : Reg w)
+  | cmpxchg (_ : Dst w) (src : Reg w)
+  | cmpxchg8b (_ : AddrExpr)
+  | cmpxchg16b (_ : AddrExpr)
   -- String moves and stores, once or with a `rep` prefix
   | movs (rep : Bool)
   | stos (rep : Bool)

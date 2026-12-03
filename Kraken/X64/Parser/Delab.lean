@@ -554,6 +554,13 @@ private def delabBinOp (stem : String) (aw : Width) (w? : Option Width) : X64Del
   ensureWidthDetermined w? #[src, dst]
   `(x64_instr| $op:x64_bin_op $src:x64_operand, $dst:x64_operand)
 
+/-- Delaborate an `(dst : Dst w) (src : Reg w)` `Operation` constructor (`xadd`, `cmpxchg`). -/
+private def delabRegRmOp (stem : String) (aw : Width) (w? : Option Width) : X64DelabM (TSyntax `x64_instr) := do
+  let op := mkSuffixed `x64_reg_rm_op stem (widthSuffix w?)
+  let dst ← withNaryArg 1 (delabRegOrMemOperand aw)
+  let src ← withNaryArg 2 delabReg
+  `(x64_instr| $op:x64_reg_rm_op $src:x64_reg, $dst:x64_operand)
+
 /-- Delaborate a unary `Operation` constructor (`mul`, `neg`, `dec`, `inc`, `not`) at `(aw, w?)`. -/
 private def delabUnaryOp (stem : String) (aw : Width) (w? : Option Width) : X64DelabM (TSyntax `x64_instr) := do
   let op := mkSuffixed `x64_unary_op stem (widthSuffix w?)
@@ -650,6 +657,17 @@ private def delabOperation (aw : Width) (w? : Option Width) : X64DelabM (TSyntax
     let dst ← withNaryArg 2 delabReg
     let src ← withNaryArg 3 (delabRegOrMemOperand aw)
     `(x64_instr| $op:x64_cmov_op $src:x64_operand, $dst:x64_reg)
+  -- Exchange-and-add & compare-and-exchange
+  | Operation.xadd    _ _ _ => delabRegRmOp "xadd"    aw w?
+  | Operation.cmpxchg _ _ _ => delabRegRmOp "cmpxchg" aw w?
+  | Operation.cmpxchg8b _ _ =>
+    unless w? == some .W64 do failure
+    let dst ← withNaryArg 1 (delabMem aw)
+    `(x64_instr| cmpxchg8b $dst:x64_mem)
+  | Operation.cmpxchg16b _ _ =>
+    unless w? == some .W64 do failure
+    let dst ← withNaryArg 1 (delabMem aw)
+    `(x64_instr| cmpxchg16b $dst:x64_mem)
   -- Unary arithmetic / bitwise
   | Operation.mul _ _ => delabUnaryOp "mul" aw w?
   | Operation.neg _ _ => delabUnaryOp "neg" aw w?

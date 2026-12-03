@@ -550,6 +550,12 @@ def elabRmRegOp : String → TermElabM Expr
   | "adox" => pure (mkConst ``Operation.adox)
   | stem   => throwError "invalid carry-chain mnemonic '{stem}'"
 
+/-- The `Operation` constructor for the stem of an `x64_reg_rm_op`. -/
+def elabRegRmOp : String → TermElabM Expr
+  | "xadd"    => pure (mkConst ``Operation.xadd)
+  | "cmpxchg" => pure (mkConst ``Operation.cmpxchg)
+  | stem      => throwError "invalid atomic instruction mnemonic '{stem}'"
+
 /-- The `Operation` constructor for the stem of an `x64_unary_op`. -/
 def elabUnaryOp : String → TermElabM Expr
   | "mul" => pure (mkConst ``Operation.mul)
@@ -646,6 +652,21 @@ def elabInstr (stx : TSyntax `x64_instr) : TermElabM Expr := withRef stx do
       let src ← elabRegOrMemOperand src
       let dst ← elabReg dst
       mkAppWidth mk #[dst, src]
+  | `(x64_instr| $op:x64_reg_rm_op $src:x64_reg, $dst:x64_operand) =>
+    let (stem, width?) ← splitWidthSuffixed op
+    mkRegularInstr (width? := width?) do
+      let mk ← elabRegRmOp stem
+      let src ← elabReg src
+      let dst ← elabRegOrMemOperand dst
+      mkAppWidth mk #[dst, src]
+  | `(x64_instr| cmpxchg8b $dst:x64_mem) =>
+    mkRegularInstr (width? := some .W64) do
+      let dst ← elabMem dst
+      mkAppWidth (mkConst ``Operation.cmpxchg8b) #[dst]
+  | `(x64_instr| cmpxchg16b $dst:x64_mem) =>
+    mkRegularInstr (width? := some .W64) do
+      let dst ← elabMem dst
+      mkAppWidth (mkConst ``Operation.cmpxchg16b) #[dst]
   | `(x64_instr| $op:x64_cmov_op $src:x64_operand, $dst:x64_reg) =>
     let (cc, width?) ← evalCmovSuffix op
     mkRegularInstr (width? := width?) do

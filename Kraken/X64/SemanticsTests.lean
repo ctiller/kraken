@@ -79,3 +79,57 @@ private def busy : MachineData :=
     Operation.interp (w := .W64) (.jcc .z "missing_target") ⟨0, 2⟩ { s with status := { s.status with zf := true } } (fun st => .done ⟨st, 2⟩) (fun a st => .done ⟨st, a⟩)) with
   | .resolve_label l _ => l == "missing_target"
   | _ => false
+
+/-! `xadd`, `cmpxchg`, `cmpxchg8b`, `cmpxchg16b`: alignment, access spans, DF, and 32-bit mismatch. -/
+
+private def addr1000 (off : Int64 := 0) : AddrExpr := ⟨none, none, .int64 (0x1000 + off)⟩
+
+private def interpOp {w : Width} (op : Operation w) (st : MachineData) : Effects :=
+  let : AddressSize := ⟨.W64⟩
+  op.interp ⟨0, 1⟩ st (fun st => .done ⟨st, 1⟩) (fun _ _ => .unimplemented "jump")
+
+-- `cmpxchg16b` faults with `#GP` when misaligned.
+#guard match interpOp (w := .W64) (.cmpxchg16b (addr1000 8)) s with
+  | .gp_unaligned addr bytes => addr == 0x1008 && bytes == 16
+  | _ => false
+#guard match interpOp (w := .W64) (.cmpxchg16b (addr1000 1)) s with
+  | .gp_unaligned addr bytes => addr == 0x1001 && bytes == 16
+  | _ => false
+
+-- `cmpxchg16b` checks a single 16-byte read and 16-byte write span on both match and mismatch.
+#guard accessChecks (interpOp (w := .W64) (.cmpxchg16b (addr1000)) s) ==
+  some ([(0x1000, 0x1010)], [(0x1000, 0x1010)])
+#guard accessChecks (interpOp (w := .W64) (.cmpxchg16b (addr1000)) busy) ==
+  some ([(0x1000, 0x1010)], [(0x1000, 0x1010)])
+
+-- `cmpxchg8b` allows unaligned addresses and checks 8-byte read and write spans on match and mismatch.
+#guard accessChecks (interpOp (w := .W64) (.cmpxchg8b (addr1000 1)) s) ==
+  some ([(0x1001, 0x1009)], [(0x1001, 0x1009)])
+#guard accessChecks (interpOp (w := .W64) (.cmpxchg8b (addr1000 1)) busy) ==
+  some ([(0x1001, 0x1009)], [(0x1001, 0x1009)])
+
+-- `cmpxchg` writes memory back even on mismatch (both read and write access checks).
+#guard accessChecks (interpOp (w := .W64) (.cmpxchg (.mem (addr1000)) .rbx) busy) ==
+  some ([(0x1000, 0x1008)], [(0x1000, 0x1008)])
+
+-- 32-bit register `cmpxchg` mismatch is nondeterministic in the upper 32 bits of `dst`.
+#guard match interpOp (w := .W32) (.cmpxchg (.reg .ebx) .ecx)
+    { s with regs := { rax := 0xAAAAAAAA11111111, rbx := 0xBBBBBBBB22222222, rcx := 0xCCCCCCCC33333333 } } with
+  | @Effects.undefined _ .bool cont =>
+    match cont false, cont true with
+    | .done sNoWrite, .done sWrite =>
+      sNoWrite.data.regs.rax == 0x22222222 && sNoWrite.data.regs.rbx == 0xBBBBBBBB22222222 &&
+      sWrite.data.regs.rax == 0x22222222 && sWrite.data.regs.rbx == 0x22222222
+    | _, _ => false
+  | _ => false
+
+-- DF is preserved across `xadd`, `cmpxchg`, `cmpxchg8b`, and `cmpxchg16b`.
+private partial def evalDet : Effects → Option MachineData
+  | .done st => some st.data
+  | .require_read_access _ ok | .require_write_access _ ok => evalDet (ok ())
+  | _ => none
+
+#guard (evalDet (interpOp (w := .W64) (.xadd (.reg .rbx) .rax) { busy with df := true })).map (·.df) == some true
+#guard (evalDet (interpOp (w := .W64) (.cmpxchg (.reg .rbx) .rcx) { busy with df := true })).map (·.df) == some true
+#guard (evalDet (interpOp (w := .W64) (.cmpxchg8b (addr1000)) { busy with df := true })).map (·.df) == some true
+#guard (evalDet (interpOp (w := .W64) (.cmpxchg16b (addr1000)) { busy with df := true })).map (·.df) == some true

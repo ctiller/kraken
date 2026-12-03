@@ -261,6 +261,13 @@ syntax_affixed (suffixes := lq) "adcx" : x64_rm_reg_op
 /-- Unsigned integer addition with overflow flag (`OF`). -/
 syntax_affixed (suffixes := lq) "adox" : x64_rm_reg_op
 
+/-- Exchange-and-add / compare-and-exchange mnemonics taking `(src : Reg, dst : RegOrMem)`. -/
+declare_syntax_cat x64_reg_rm_op (behavior := both)
+/-- Exchange and add (`dst, src ← dst + src, dst`). -/
+syntax_affixed (suffixes := bwlq) "xadd" : x64_reg_rm_op
+/-- Compare accumulator with `dst`; if equal store `src` to `dst`, else load `dst` to accumulator. -/
+syntax_affixed (suffixes := bwlq) "cmpxchg" : x64_reg_rm_op
+
 /-- Conditional move (`cmov<cc>{w,l,q}`) mnemonics taking `(src : RegOrMem, dst : Reg)`. -/
 declare_syntax_cat x64_cmov_op (behavior := both)
 /-- Conditional move if condition holds. -/
@@ -425,6 +432,9 @@ declare_syntax_cat x64_instr (behavior := both)
 syntax withPosition(".align" ppSpace lineEq num (", " lineEq num)?) : x64_instr
 syntax withPosition(x64_bin_op ppSpace lineEq x64_operand ", " lineEq x64_operand) : x64_instr
 syntax withPosition(x64_rm_reg_op ppSpace lineEq x64_operand ", " lineEq x64_reg) : x64_instr
+syntax withPosition(x64_reg_rm_op ppSpace lineEq x64_reg ", " lineEq x64_operand) : x64_instr
+syntax withPosition(&"cmpxchg8b" ppSpace lineEq x64_mem) : x64_instr
+syntax withPosition(&"cmpxchg16b" ppSpace lineEq x64_mem) : x64_instr
 syntax withPosition(x64_cmov_op ppSpace lineEq x64_operand ", " lineEq x64_reg) : x64_instr
 syntax withPosition(x64_unary_op ppSpace lineEq x64_operand) : x64_instr
 syntax withPosition(x64_set_op ppSpace lineEq x64_operand) : x64_instr

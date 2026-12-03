@@ -40,6 +40,12 @@ def corpus : List String := [
   "setl %al", "setle %al", "seto %al", "setno %al", "sets %al", "setns %al",
   "setp %al", "setnp %al", "setge %al", "setg %al",
   "cmovz %rax, %rbx", "cmovl (%rsp), %ecx", "cmovge %rax, %rbx", "cmovg (%rsp), %ecx",
+  "xaddb %al, (%rsp)", "xaddb %ah, %al", "xaddw %ax, %bx", "xaddl %eax, (%rsp)",
+  "xaddq %rax, %rbx", "xaddq %rax, 8(%eax)",
+  "cmpxchgb %bl, (%rsp)", "cmpxchgw %bx, %cx", "cmpxchgl %ebx, (%rsp)",
+  "cmpxchgq %rbx, %rcx", "cmpxchgq %rbx, 8(%eax)",
+  "cmpxchg8b (%rsp)", "cmpxchg8b 8(%eax)",
+  "cmpxchg16b (%rsp)", "cmpxchg16b 16(%eax)",
   "movsb", "movsq", "rep movsb", "rep movsl", "stosw", "rep stosb", "rep stosq",
   "addr32 movsb", "addr32 rep movsq", "addr32 stosl", "addr32 rep stosw",
   -- arithmetic
