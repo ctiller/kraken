@@ -691,6 +691,18 @@ private def delabOperation (aw : Width) (w? : Option Width) : X64DelabM (TSyntax
     let lo ← withNaryArg 2 delabReg
     let src ← withNaryArg 3 (delabRegOrMemOperand aw)
     `(x64_instr| $op:x64_mulx_op $src:x64_operand, $lo:x64_reg, $hi:x64_reg)
+  | Operation.cbw _ =>
+    match w? with
+    | some .W16 => `(x64_instr| cbtw)
+    | some .W32 => `(x64_instr| cwtl)
+    | some .W64 => `(x64_instr| cltq)
+    | _ => failure
+  | Operation.cwd _ =>
+    match w? with
+    | some .W16 => `(x64_instr| cwtd)
+    | some .W32 => `(x64_instr| cltd)
+    | some .W64 => `(x64_instr| cqto)
+    | _ => failure
   -- Extending moves
   | Operation.movsx _ wSrcExpr dstExpr srcExpr =>
     delabExtMov true aw w? wSrcExpr dstExpr srcExpr

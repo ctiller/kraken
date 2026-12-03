@@ -825,6 +825,18 @@ def elabInstr (stx : TSyntax `x64_instr) : TermElabM Expr := withRef stx do
   | `(x64_instr| rep $op:x64_string_op) => elabStringInstr op true .W64
   | `(x64_instr| addr32 $op:x64_string_op) => elabStringInstr op false .W32
   | `(x64_instr| addr32 rep $op:x64_string_op) => elabStringInstr op true .W32
+  | `(x64_instr| cbtw) | `(x64_instr| cbw) =>
+    pure (toExpr (Instr.regular .W64 .W16 .cbw))
+  | `(x64_instr| cwtl) | `(x64_instr| cwde) =>
+    pure (toExpr (Instr.regular .W64 .W32 .cbw))
+  | `(x64_instr| cltq) | `(x64_instr| cdqe) =>
+    pure (toExpr (Instr.regular .W64 .W64 .cbw))
+  | `(x64_instr| cwtd) | `(x64_instr| cwd) =>
+    pure (toExpr (Instr.regular .W64 .W16 .cwd))
+  | `(x64_instr| cltd) | `(x64_instr| cdq) =>
+    pure (toExpr (Instr.regular .W64 .W32 .cwd))
+  | `(x64_instr| cqto) | `(x64_instr| cqo) =>
+    pure (toExpr (Instr.regular .W64 .W64 .cwd))
   | `(x64_instr| ret) | `(x64_instr| retq) =>
     mkClosedInstr .ret
   | `(x64_instr| cld) =>

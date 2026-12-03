@@ -810,6 +810,18 @@ set_option maxHeartbeats 1000000
     let cf := v.signed != a.signed * b.signed
     undefined (λ sf => undefined (λ zf => undefined (λ af => undefined (λ pf =>
     next { s with status := { cf := cf, pf, af, zf, sf, of := cf }})))))))
+  | .cbw =>
+    match (generalizing := false) (motive := Width → Effects) w with
+    | .W16 => next (s.setReg (.low .rax .W16) ((s.regs.get (.low .rax .W8)).signExtend 16))
+    | .W32 => next (s.setReg (.low .rax .W32) ((s.regs.get (.low .rax .W16)).signExtend 32))
+    | .W64 => next (s.setReg (.low .rax .W64) ((s.regs.get (.low .rax .W32)).signExtend 64))
+    | .W8  => .unimplemented "cbw at W8"
+  | .cwd =>
+    match (generalizing := false) (motive := Width → Effects) w with
+    | .W16 => next (s.setReg (.low .rdx .W16) (if (s.regs.get (.low .rax .W16)).msb then 0xffff#16 else 0#16))
+    | .W32 => next (s.setReg (.low .rdx .W32) (if (s.regs.get (.low .rax .W32)).msb then 0xffffffff#32 else 0#32))
+    | .W64 => next (s.setReg (.low .rdx .W64) (if (s.regs.get (.low .rax .W64)).msb then 0xffffffffffffffff#64 else 0#64))
+    | .W8  => .unimplemented "cwd at W8"
 -- Bitwise
   | .test a b =>
     a.interp s p (fun a s =>

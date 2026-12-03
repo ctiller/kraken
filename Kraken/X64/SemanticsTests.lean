@@ -79,3 +79,13 @@ private def busy : MachineData :=
     Operation.interp (w := .W64) (.jcc .z "missing_target") ⟨0, 2⟩ { s with status := { s.status with zf := true } } (fun st => .done ⟨st, 2⟩) (fun a st => .done ⟨st, a⟩)) with
   | .resolve_label l _ => l == "missing_target"
   | _ => false
+
+#guard match (letI : AddressSize := ⟨.W64⟩
+    Operation.interp (w := .W8) .cbw ⟨0, 1⟩ s (fun st => .done ⟨st, 1⟩) (fun _ _ => .unimplemented "jump")) with
+  | .unimplemented msg => msg == "cbw at W8"
+  | _ => false
+
+#guard match (letI : AddressSize := ⟨.W64⟩
+    Operation.interp (w := .W8) .cwd ⟨0, 1⟩ s (fun st => .done ⟨st, 1⟩) (fun _ _ => .unimplemented "jump")) with
+  | .unimplemented msg => msg == "cwd at W8"
+  | _ => false

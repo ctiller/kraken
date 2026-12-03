@@ -51,6 +51,7 @@ def corpus : List String := [
   "mulq %rbx", "mulb (%rsp)", "mulx %rax, %rbx, %rcx", "mulxl (%rsp), %eax, %ebx",
   "imulq %rbx", "imulw %ax, %bx", "imulq (%rsp), %rbx", "imulq $3, %rax, %rbx",
   "imull $-3, (%rsp), %eax",
+  "cbtw", "cwtl", "cltq", "cwtd", "cltd", "cqto",
   -- bitwise
   "testq $1, %rax", "testb %al, (%rsp)", "andq %rax, %rbx", "notq %rax",
   "orw $5, %ax", "xorl %eax, %eax",
@@ -113,6 +114,16 @@ run_meta do
 
 run_meta do
   assert! ← ["cmove %ax, %bx", "cmovzl %eax, %ebx", "cmovnew %ax, %bx", "cmovnel %eax, %ebx", "cmovneq %rax, %rbx"].allM roundtrips
+
+-- Intel aliases for cbw/cwd parse and print to canonical AT&T mnemonics.
+run_meta do
+  for (alias_, canonical) in [
+    ("cbw", "cbtw"), ("cwde", "cwtl"), ("cdqe", "cltq"),
+    ("cwd", "cwtd"), ("cdq", "cltd"), ("cqo", "cqto")
+  ] do
+    let p ← Meta.parse alias_
+    assert! toATT p == canonical
+    assert! ← roundtrips alias_
 
 -- Printed form is canonical AT&T.
 run_meta do

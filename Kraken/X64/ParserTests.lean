@@ -1018,4 +1018,68 @@ info: ⸨prog|
 
 end sse_and_vex
 
+section cbw_cwd
+
+/--
+info: ⸨prog|
+  cbtw
+  cwtl
+  cltq
+  cwtd
+  cltd
+  cqto⸩ : List _root_.Directive
+-/
+#guard_msgs in
+#check ⸨prog|
+  cbtw
+  cwtl
+  cltq
+  cwtd
+  cltd
+  cqto
+⸩
+
+/--
+info: ⸨prog|
+  cbtw
+  cwtl
+  cltq
+  cwtd
+  cltd
+  cqto⸩ : List _root_.Directive
+-/
+#guard_msgs in
+#check ⸨prog|
+  cbw
+  cwde
+  cdqe
+  cwd
+  cdq
+  cqo
+⸩
+
+#guard ⸨instr| cbtw ⸩ = Instr.regular .W64 .W16 .cbw
+#guard ⸨instr| cbw ⸩  = Instr.regular .W64 .W16 .cbw
+#guard ⸨instr| cwtl ⸩ = Instr.regular .W64 .W32 .cbw
+#guard ⸨instr| cwde ⸩ = Instr.regular .W64 .W32 .cbw
+#guard ⸨instr| cltq ⸩ = Instr.regular .W64 .W64 .cbw
+#guard ⸨instr| cdqe ⸩ = Instr.regular .W64 .W64 .cbw
+#guard ⸨instr| cwtd ⸩ = Instr.regular .W64 .W16 .cwd
+#guard ⸨instr| cwd ⸩  = Instr.regular .W64 .W16 .cwd
+#guard ⸨instr| cltd ⸩ = Instr.regular .W64 .W32 .cwd
+#guard ⸨instr| cdq ⸩  = Instr.regular .W64 .W32 .cwd
+#guard ⸨instr| cqto ⸩ = Instr.regular .W64 .W64 .cwd
+#guard ⸨instr| cqo ⸩  = Instr.regular .W64 .W64 .cwd
+
+-- Invalid width W8 does not delaborate to a concrete instruction.
+/-- info: regular Width.W64 Width.W8 Operation.cbw : Instr -/
+#guard_msgs in
+#check (Instr.regular .W64 .W8 .cbw : Instr)
+
+/-- info: regular Width.W64 Width.W8 Operation.cwd : Instr -/
+#guard_msgs in
+#check (Instr.regular .W64 .W8 .cwd : Instr)
+
+end cbw_cwd
+
 end Tests
